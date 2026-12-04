@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.0
+// @version      3.6.1
 // @description  去顶栏九宫格工具栏；文章页暗色全宽；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
@@ -54,36 +54,115 @@
     return p.startsWith("/question") || p.startsWith("/answer") || /^\/pin\/\d+/.test(p);
   };
 
-  // 尽早遮罩原站，避免首页白闪一秒
-  (function installBootShield() {
+  // document-start：首页盖一层无文字骨架屏，直到信息流首批卡片渲染完成；文章页直接套原站暗色主题
+  const ART_CLASS = "zh-dg-art";
+  const BOOT_ID = "zh-dg-boot";
+
+  function bootColsGuess() {
+    let n = 0;
+    try {
+      n = Math.round(Number(localStorage.getItem("zh-dg-cols")));
+    } catch (_) {}
+    if (!(n >= 3 && n <= 8)) {
+      n = Math.floor(((window.innerWidth || 1400) - 300) / 294);
+    }
+    return Math.min(8, Math.max(3, n || 4));
+  }
+
+  function removeBootShield(immediate) {
+    document.documentElement.classList.remove("zh-dg-boot-home");
+    const el = document.getElementById(BOOT_ID);
+    if (!el) return;
+    if (immediate) {
+      el.remove();
+      return;
+    }
+    el.classList.add("is-out");
+    setTimeout(() => el.remove(), 220);
+  }
+
+  function whenRoot(fn) {
+    if (document.documentElement) {
+      fn();
+      return;
+    }
+    const mo = new MutationObserver(() => {
+      if (!document.documentElement) return;
+      mo.disconnect();
+      fn();
+    });
+    mo.observe(document, { childList: true });
+  }
+
+  whenRoot(function installBootShield() {
     const home = isHome();
     const article = isArticlePage();
     if (!home && !article) return;
-    document.documentElement.classList.add(home ? "zh-dg-boot-home" : "zh-dg-boot-article");
+    const root = document.documentElement;
+    if (article) {
+      root.classList.add(ART_CLASS);
+      if (!root.hasAttribute("data-theme")) root.setAttribute("data-theme", "dark");
+    }
     if (document.getElementById("zh-dg-boot-style")) return;
     const st = document.createElement("style");
     st.id = "zh-dg-boot-style";
     st.textContent = `
-html.zh-dg-boot-home,html.zh-dg-boot-article,
-html.zh-dg-boot-home body,html.zh-dg-boot-article body{
-  background:#141414!important;color:#e8e8e8!important
+html.zh-dg-boot-home,html.zh-dg-boot-home body,html.zh-dg-art,html.zh-dg-art body{background:#141414!important;color:#e8e8e8!important}
+#zh-dg-boot{
+  position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;background:#141414;
+  display:flex;gap:14px;padding:10px 20px;box-sizing:border-box;overflow:hidden;opacity:1;transition:opacity .2s ease
 }
-html.zh-dg-boot-home .AppHeader,
-html.zh-dg-boot-home header[role=banner],
-html.zh-dg-boot-article .AppHeader,
-html.zh-dg-boot-article header[role=banner],
-html.zh-dg-boot-article .ColumnPageHeader,
-html.zh-dg-boot-article .zhihuLogo,
-html.zh-dg-boot-article a[aria-label="知乎"],
-html.zh-dg-boot-article .AppHeader-logo{display:none!important;visibility:hidden!important;height:0!important;overflow:hidden!important}
-html.zh-dg-boot-home .App-main > *:not(#zh-dg-layout),
-html.zh-dg-boot-home #root > .App > .App-main > *:not(#zh-dg-layout){
-  opacity:0!important;pointer-events:none!important
+#zh-dg-boot.is-out{opacity:0;pointer-events:none}
+#zh-dg-boot .b-cols{flex:1 1 auto;min-width:0;display:flex;gap:10px;align-items:flex-start}
+#zh-dg-boot .b-col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:10px}
+#zh-dg-boot .b-card,#zh-dg-boot .b-sq,#zh-dg-boot .b-hot{
+  border-radius:10px;background:linear-gradient(90deg,#1e1e1e 0%,#2a2a2a 50%,#1e1e1e 100%);
+  background-size:200% 100%;animation:zhDgBootShimmer 1.2s linear infinite
 }
-html.zh-dg-boot-home #zh-dg-layout,html.zh-dg-boot-home #zh-dg-shell{opacity:1!important;pointer-events:auto!important}
+#zh-dg-boot .b-col:nth-child(odd) .b-card:nth-child(1){height:230px}
+#zh-dg-boot .b-col:nth-child(odd) .b-card:nth-child(2){height:150px}
+#zh-dg-boot .b-col:nth-child(odd) .b-card:nth-child(3){height:260px}
+#zh-dg-boot .b-col:nth-child(odd) .b-card:nth-child(4){height:190px}
+#zh-dg-boot .b-col:nth-child(even) .b-card:nth-child(1){height:170px}
+#zh-dg-boot .b-col:nth-child(even) .b-card:nth-child(2){height:250px}
+#zh-dg-boot .b-col:nth-child(even) .b-card:nth-child(3){height:140px}
+#zh-dg-boot .b-col:nth-child(even) .b-card:nth-child(4){height:240px}
+#zh-dg-boot .b-side{flex:0 0 240px;width:240px;display:flex;flex-direction:column;gap:10px}
+#zh-dg-boot .b-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px;border-radius:12px;background:#1e1e1e}
+#zh-dg-boot .b-sq{aspect-ratio:1;width:90%;justify-self:center}
+#zh-dg-boot .b-hot{height:320px;border-radius:12px}
+@keyframes zhDgBootShimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@media(max-width:900px){#zh-dg-boot .b-side{display:none}}
 `;
-    document.documentElement.appendChild(st);
-  })();
+    root.appendChild(st);
+
+    if (home) {
+      root.classList.add("zh-dg-boot-home");
+      const cols = bootColsGuess();
+      const ov = document.createElement("div");
+      ov.id = BOOT_ID;
+      let h = '<div class="b-cols">';
+      for (let i = 0; i < cols; i++) h += '<div class="b-col"><i class="b-card"></i><i class="b-card"></i><i class="b-card"></i><i class="b-card"></i></div>';
+      h += '</div><div class="b-side"><div class="b-grid">';
+      for (let i = 0; i < 9; i++) h += '<i class="b-sq"></i>';
+      h += '</div><i class="b-hot"></i></div>';
+      ov.innerHTML = h;
+      root.appendChild(ov);
+      const t0 = Date.now();
+      const iv = setInterval(() => {
+        if (!isHome()) {
+          clearInterval(iv);
+          removeBootShield(true);
+          return;
+        }
+        const ready = document.querySelector("#zh-dg-grid .zh-dg-card");
+        if (ready || Date.now() - t0 > 9000) {
+          clearInterval(iv);
+          removeBootShield(false);
+        }
+      }, 50);
+    }
+  });
 
   const feedKind = () => {
     const p = location.pathname.replace(/\/+$/, "") || "/";
@@ -494,8 +573,12 @@ body.zh-dg-v2 #zh-dg-scraper *{pointer-events:none!important}
 }
 #zh-dg-main{min-width:0;width:100%}
 #zh-dg-status{display:none!important}
-body.zh-dg-v2 .App{padding-top:0!important}
-body.zh-dg-v2 .App-main > #zh-dg-layout{margin-top:8px!important}
+body.zh-dg-v2 .App{padding-top:0!important;margin-top:0!important}
+body.zh-dg-v2 .App-main{margin-top:0!important;padding-top:0!important}
+body.zh-dg-v2 div:has(> header.AppHeader),
+body.zh-dg-v2 div:has(> header.AppHeader) + div,
+body.zh-dg-v2 .zh-dg-gapfix{display:none!important}
+body.zh-dg-v2 .App-main > #zh-dg-layout{margin-top:0!important;padding-top:10px!important}
 /* 按原始顺序从左到右分列；同列内上下紧贴，藏图只收高度、不换列 */
 #zh-dg-grid,.zh-dg-skel{
   display:flex;align-items:flex-start;gap:var(--dg-gap,14px);
@@ -1080,15 +1163,15 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
 }
 .zh-dg-navbtn{
   appearance:none;border:1px solid var(--dg-line);background:var(--dg-elev);color:#d4d4d4;
-  border-radius:12px;aspect-ratio:1;width:100%;min-height:0;padding:0;margin:0;
+  border-radius:12px;aspect-ratio:1;width:90%;justify-self:center;min-height:0;padding:0;margin:0;
   display:inline-flex;align-items:center;justify-content:center;cursor:pointer;
   text-decoration:none!important;position:relative;transition:background .15s,border-color .15s,color .15s
 }
 .zh-dg-navbtn:hover{background:#323232;border-color:rgba(255,255,255,.2);color:#fff}
 .zh-dg-navbtn.is-on{border-color:rgba(255,255,255,.35);color:#fff;background:#303030}
-.zh-dg-navbtn svg{width:20px;height:20px;display:block;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.zh-dg-navbtn svg{width:23px;height:23px;display:block;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .zh-dg-navbtn .zh-dg-navnum{
-  font-size:15px;font-weight:700;line-height:1;color:inherit;font-variant-numeric:tabular-nums
+  font-size:17px;font-weight:700;line-height:1;color:inherit;font-variant-numeric:tabular-nums
 }
 .zh-dg-navbtn .zh-dg-navbadge{
   position:absolute;min-width:16px;height:16px;padding:0 4px;border-radius:999px;
@@ -1121,76 +1204,99 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
   #zh-dg-layout{padding:0 20px 48px}
   #zh-dg-side{display:none!important}
 }
-/* —— 文章 / 回答 / 专栏页暗色全宽 —— */
-body.zh-dg-article,body.zh-dg-article #root{
-  background:#141414!important;color:#e8e8e8!important
+/* —— 文章 / 回答 / 专栏页：套原站暗色主题 + 去顶栏 / 去侧栏 / 正文全宽 —— */
+html.zh-dg-art,html.zh-dg-art body,html.zh-dg-art #root,html.zh-dg-art .App,html.zh-dg-art .App-main{
+  background:#141414!important;color:#e0e0e0
 }
-body.zh-dg-article .AppHeader,
-body.zh-dg-article header[role=banner],
-body.zh-dg-article .ColumnPageHeader,
-body.zh-dg-article .AppHeader-logo,
-body.zh-dg-article a.AppHeader-logoLink,
-body.zh-dg-article .ZhihuLogo,
-body.zh-dg-article a[aria-label="知乎"],
-body.zh-dg-article a[aria-label="知乎首页"]{
-  display:none!important;visibility:hidden!important;height:0!important;overflow:hidden!important
+html.zh-dg-art .AppHeader,
+html.zh-dg-art header[role=banner],
+html.zh-dg-art div:has(> header.AppHeader),
+html.zh-dg-art div:has(> header.AppHeader) + div,
+html.zh-dg-art .ColumnPageHeader-Wrapper,
+html.zh-dg-art .PageHeader,
+html.zh-dg-art .CornerButtons,
+html.zh-dg-art .CornerButtonsGroup,
+html.zh-dg-art .Question-sideColumn,
+html.zh-dg-art .HotSearchCard,
+html.zh-dg-art .AuthorCard,
+html.zh-dg-art .AppBanner,
+html.zh-dg-art .Post-content > div > div:has(.AuthorCard),
+html.zh-dg-art .Post-content > div > div:has(.HotSearchCard),
+html.zh-dg-art .zh-dg-hide-extra,
+html.zh-dg-art .App-main ~ footer,
+html.zh-dg-art .App > footer{display:none!important}
+html.zh-dg-art .App-main{margin:0!important;padding:0!important;min-height:0!important}
+html.zh-dg-art .App{padding-top:0!important;margin-top:0!important}
+
+/* 专栏：左右分栏拆掉，主栏撑满整页宽 */
+html.zh-dg-art .Post-content div:has(article.Post-Main){
+  width:100%!important;max-width:none!important;min-width:0!important;margin-left:0!important;margin-right:0!important;
+  padding-left:0!important;padding-right:0!important;box-sizing:border-box!important;
+  background:transparent!important;box-shadow:none!important;border:0!important
 }
-body.zh-dg-article .QuestionHeader,
-body.zh-dg-article .Question-main,
-body.zh-dg-article .Question-mainColumn,
-body.zh-dg-article .Post-Main,
-body.zh-dg-article .Post-content,
-body.zh-dg-article .Post-Row-Content,
-body.zh-dg-article .Post-Row-Content-left,
-body.zh-dg-article .Post-Row-Content-left-article,
-body.zh-dg-article .ColumnPageHeader-Wrapper,
-body.zh-dg-article .css-1qyytj4,
-body.zh-dg-article .css-1vo9jgc,
-body.zh-dg-article main,
-body.zh-dg-article .App-main{
-  max-width:none!important;width:100%!important;margin:0!important;padding-left:24px!important;padding-right:24px!important;
-  box-sizing:border-box!important;background:transparent!important
+html.zh-dg-art .Post-content div:has(article.Post-Main) > div:not(:has(article.Post-Main)){
+  max-width:none!important;margin-left:0!important;margin-right:0!important;
+  padding-left:clamp(16px,4vw,72px)!important;padding-right:clamp(16px,4vw,72px)!important;box-sizing:border-box!important
 }
-body.zh-dg-article .Question-sideColumn,
-body.zh-dg-article .Question-sideColumn--sticky,
-body.zh-dg-article .GlobalSideBar,
-body.zh-dg-article .CssComponent,
-body.zh-dg-article [class*="AuthorInfo"] .FollowButton,
-body.zh-dg-article .Post-SideActions,
-body.zh-dg-article .Catalog,
-body.zh-dg-article .RelatedReadings,
-body.zh-dg-article .CornerButtons,
-body.zh-dg-article .Footer,
-body.zh-dg-article footer{display:none!important}
-/* 专栏：关于作者 / 大家正在搜 */
-body.zh-dg-article .Post-Sub .AuthorInfo,
-body.zh-dg-article .Post-Author,
-body.zh-dg-article .AuthorInfo,
-body.zh-dg-article [class*="Post-Author"],
-body.zh-dg-article .Card:has(.AuthorInfo),
-body.zh-dg-article section:has(> .AuthorInfo),
-body.zh-dg-article .zh-dg-hide-author,
-body.zh-dg-article .zh-dg-hide-searching{
-  display:none!important
+html.zh-dg-art .Post-content div:has(article.Post-Main) > div:not(:has(article.Post-Main)):has(img):not(:has(.Comments-container)){
+  max-width:min(100%,960px)!important
 }
-body.zh-dg-article .QuestionHeader-title,
-body.zh-dg-article .Post-Title,
-body.zh-dg-article h1{
-  color:#f0f0f0!important
+html.zh-dg-art article.Post-Main{
+  width:100%!important;max-width:none!important;box-sizing:border-box!important;
+  padding:20px clamp(16px,4vw,72px) 0!important
 }
-body.zh-dg-article .RichText,
-body.zh-dg-article .RichContent-inner,
-body.zh-dg-article .Post-RichTextContainer,
-body.zh-dg-article article{
-  color:#d8d8d8!important;font-size:16px!important;line-height:1.75!important;max-width:920px!important
+html.zh-dg-art .Post-Title{color:#f2f2f2!important;font-size:30px!important;line-height:1.35!important}
+html.zh-dg-art .Post-RichTextContainer .RichText,
+html.zh-dg-art .Post-RichTextContainer{
+  font-size:17px!important;line-height:1.85!important;color:#dcdcdc!important;max-width:none!important
 }
-body.zh-dg-article .Card,
-body.zh-dg-article .QuestionHeader,
-body.zh-dg-article .AnswerCard,
-body.zh-dg-article .List-item{
-  background:#1e1e1e!important;border-color:rgba(255,255,255,.08)!important;box-shadow:none!important;color:#e8e8e8!important
+html.zh-dg-art .Post-RichTextContainer img,
+html.zh-dg-art .Post-RichTextContainer figure{max-width:100%!important;height:auto!important;text-align:center}
+html.zh-dg-art .Post-RichTextContainer figure img{max-width:100%!important;max-height:85vh!important;width:auto!important;height:auto!important;object-fit:contain}
+html.zh-dg-art .Post-Sub,html.zh-dg-art .Recommendations-Main,html.zh-dg-art .Post-NormalSub{
+  background:transparent!important;max-width:none!important;width:100%!important;box-sizing:border-box!important
 }
-body.zh-dg-article a{color:#cfcfcf!important}
+html.zh-dg-art .Recommendations-Main > *{
+  max-width:none!important;padding-left:clamp(16px,4vw,72px)!important;padding-right:clamp(16px,4vw,72px)!important;box-sizing:border-box!important
+}
+
+/* 问题 / 回答页：拆掉右栏，回答列表撑满 */
+html.zh-dg-art .QuestionPage{
+  padding:0 clamp(12px,3vw,56px)!important;width:100%!important;max-width:none!important;box-sizing:border-box!important
+}
+html.zh-dg-art .QuestionPage div:has(.Question-mainColumn),
+html.zh-dg-art .Question-mainColumn{
+  width:100%!important;max-width:none!important;min-width:0!important;margin-left:0!important;margin-right:0!important;
+  padding-left:0!important;padding-right:0!important;box-sizing:border-box!important
+}
+html.zh-dg-art .QuestionHeader{
+  background:#1b1b1b!important;margin:0 calc(-1 * clamp(12px,3vw,56px))!important;
+  padding-left:clamp(12px,3vw,56px)!important;padding-right:clamp(12px,3vw,56px)!important;box-sizing:border-box!important
+}
+html.zh-dg-art .QuestionHeader-content,
+html.zh-dg-art .QuestionHeader-footer-inner{
+  width:auto!important;max-width:none!important;margin:0!important;padding-left:0!important;padding-right:0!important;
+  box-sizing:border-box!important
+}
+html.zh-dg-art .QuestionHeader-footer{background:#1b1b1b!important;margin:0 calc(-1 * clamp(12px,3vw,56px))!important;padding:0 clamp(12px,3vw,56px)!important;box-sizing:border-box!important}
+html.zh-dg-art .QuestionHeader-main{flex:1 1 auto!important;width:auto!important;max-width:none!important}
+html.zh-dg-art .QuestionHeader-footer-main{width:auto!important;max-width:none!important}
+html.zh-dg-art .QuestionHeader-title{color:#f2f2f2!important}
+html.zh-dg-art .Card,
+html.zh-dg-art .List-item,
+html.zh-dg-art .AnswersNavWrapper,
+html.zh-dg-art .ContentItem-actions,
+html.zh-dg-art .ContentItem-actions.is-fixed,
+html.zh-dg-art .CollapsedAnswers-bar,
+html.zh-dg-art .Sticky{
+  background-color:#1e1e1e!important;border-color:rgba(255,255,255,.08)!important;box-shadow:none!important
+}
+html.zh-dg-art .ContentItem-actions.is-fixed{background-color:#232323!important}
+html.zh-dg-art .AnswersNavWrapper .List-item{border-bottom:1px solid rgba(255,255,255,.06)}
+html.zh-dg-art .RichContent-inner .RichText,
+html.zh-dg-art .RichContent-inner{font-size:16px!important;line-height:1.8!important;color:#dcdcdc!important;max-width:none!important}
+html.zh-dg-art .RichContent-inner img,html.zh-dg-art .RichContent-inner figure{max-width:100%!important;height:auto!important}
+html.zh-dg-art a{color:inherit}
 `;
 
   function injectCss() {
@@ -1205,7 +1311,7 @@ body.zh-dg-article a{color:#cfcfcf!important}
     }
   }
   // document-start 尽早注入主样式，缩短原站闪现
-  if (isHome() || isArticlePage()) injectCss();
+  if (isHome() || isArticlePage()) whenRoot(injectCss);
 
   const rendered = new Set();
   const orderList = []; // 原始纵向顺序
@@ -4252,6 +4358,7 @@ body.zh-dg-article a{color:#cfcfcf!important}
     }
 
     document.body?.classList.remove("zh-dg-v2", "zh-dg-hide-imgs");
+    removeBootShield(true);
 
     // 直接丢掉藏起的信息流 DOM，不要塞回 App-main（否则消息/个人页 React 会冲突错乱）
     document.getElementById("zh-dg-scraper")?.remove();
@@ -4267,12 +4374,37 @@ body.zh-dg-article a{color:#cfcfcf!important}
     bootUi._feedKind = null;
   }
 
+  function fixTopGap() {
+    const layout = document.getElementById("zh-dg-layout");
+    if (!layout) return;
+    const top = layout.getBoundingClientRect().top + window.scrollY;
+    if (top <= 24) return;
+    let el = layout;
+    while (el && el !== document.body) {
+      for (let sib = el.previousElementSibling; sib; sib = sib.previousElementSibling) {
+        if (sib.id === "zh-dg-boot" || sib.id === "zh-dg-scraper") continue;
+        const cs = getComputedStyle(sib);
+        if (cs.display === "none" || cs.position === "fixed" || cs.position === "absolute") continue;
+        if (sib.offsetHeight > 0 && sib.offsetHeight <= 200 && !(sib.textContent || "").trim()) {
+          sib.classList.add("zh-dg-gapfix");
+        }
+      }
+      el = el.parentElement;
+      if (el && el !== document.body && el !== layout) {
+        const cs = getComputedStyle(el);
+        if (parseFloat(cs.paddingTop) > 0) el.style.setProperty("padding-top", "0", "important");
+        if (parseFloat(cs.marginTop) > 0) el.style.setProperty("margin-top", "0", "important");
+      }
+    }
+  }
+
   function sync() {
     if (!isHome()) {
       teardownUi();
       return;
     }
     ensureShell();
+    fixTopGap();
     ensureScraper();
     ensureSidePanel();
     placeSideBelowHeader();
@@ -4331,35 +4463,61 @@ body.zh-dg-article a{color:#cfcfcf!important}
   function scrubArticleExtras() {
     const kill = (el) => {
       if (!el || el.nodeType !== 1) return;
-      el.classList.add("zh-dg-hide-author");
-      try {
-        el.style.setProperty("display", "none", "important");
-      } catch (_) {}
+      el.classList.add("zh-dg-hide-extra");
     };
-    document.querySelectorAll("h2, h3, .Card-header, .ContentItem-title, section, aside, .Card").forEach((el) => {
-      const t = (el.textContent || "").replace(/\s+/g, " ").trim();
-      if (/^(关于作者|大家正在搜)/.test(t) || (t.includes("关于作者") && t.length < 80)) kill(el.closest(".Card, section, aside") || el);
-      if (t.includes("大家正在搜") && t.length < 200) kill(el.closest(".Card, section, aside") || el);
+    document.querySelectorAll(".HotSearchCard, .AuthorCard, [class*='HotSearch'], [class*='AuthorCard']").forEach((el) => {
+      kill(el.closest(".Card") || el);
     });
-    document.querySelectorAll(".Post-Author, .AuthorInfo, [class*='Post-Author']").forEach(kill);
+    document.querySelectorAll(".Card-header, .Card-headerText, h2, h3").forEach((el) => {
+      const t = (el.textContent || "").replace(/\s+/g, "").trim();
+      if (t.length > 20) return;
+      if (/^(关于作者|大家都在搜|大家正在搜)/.test(t)) kill(el.closest(".Card") || el.parentElement);
+    });
+  }
+
+  function enterArticleTheme() {
+    const root = document.documentElement;
+    root.classList.add(ART_CLASS);
+    if (root.getAttribute("data-theme") !== "dark") root.setAttribute("data-theme", "dark");
+    if (!enterArticleTheme._mo) {
+      enterArticleTheme._mo = new MutationObserver(() => {
+        if (root.classList.contains(ART_CLASS) && root.getAttribute("data-theme") !== "dark") {
+          root.setAttribute("data-theme", "dark");
+        }
+      });
+      enterArticleTheme._mo.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    }
+  }
+
+  function leaveArticleTheme() {
+    const root = document.documentElement;
+    if (enterArticleTheme._mo) {
+      enterArticleTheme._mo.disconnect();
+      enterArticleTheme._mo = null;
+    }
+    if (root.classList.contains(ART_CLASS)) {
+      root.classList.remove(ART_CLASS);
+      root.removeAttribute("data-theme");
+    }
+    document.body?.classList.remove("zh-dg-article");
+    root.classList.remove("zh-dg-boot-article");
   }
 
   function bootArticleUi() {
     if (!isArticlePage()) {
-      document.body?.classList.remove("zh-dg-article");
-      document.documentElement.classList.remove("zh-dg-boot-article");
+      leaveArticleTheme();
       return;
     }
     injectCss();
-    document.body.classList.add("zh-dg-article");
-    document.documentElement.classList.remove("zh-dg-boot-article");
+    enterArticleTheme();
+    document.body?.classList.add("zh-dg-article");
     scrubArticleExtras();
     if (!bootArticleUi._timer) {
       bootArticleUi._timer = setInterval(() => {
         if (!isArticlePage()) {
           clearInterval(bootArticleUi._timer);
           bootArticleUi._timer = null;
-          document.body?.classList.remove("zh-dg-article");
+          leaveArticleTheme();
           return;
         }
         scrubArticleExtras();
@@ -4373,6 +4531,7 @@ body.zh-dg-article a{color:#cfcfcf!important}
       if (isArticlePage()) bootArticleUi();
       return;
     }
+    leaveArticleTheme();
     const kind = feedKind();
     if (bootUi._active) {
       if (forceRefresh || kind !== bootUi._feedKind) {
@@ -4392,7 +4551,6 @@ body.zh-dg-article a{color:#cfcfcf!important}
     applyImgSat(getImgSat());
     ensureShell();
     sync();
-    document.documentElement.classList.remove("zh-dg-boot-home");
     watchMessageBadge();
     watchOverlayTheme();
     dbg({ event: "boot-v3" });
@@ -4544,8 +4702,8 @@ body.zh-dg-article a{color:#cfcfcf!important}
       teardownUi();
       if (isArticlePage()) bootArticleUi();
       else {
-        document.body?.classList.remove("zh-dg-article");
-        document.documentElement.classList.remove("zh-dg-boot-home", "zh-dg-boot-article");
+        leaveArticleTheme();
+        removeBootShield(true);
       }
     }
   }
@@ -4576,7 +4734,7 @@ body.zh-dg-article a{color:#cfcfcf!important}
       obs.disconnect();
       startWhenReady();
     });
-    obs.observe(document.documentElement, { childList: true });
+    obs.observe(document, { childList: true, subtree: true });
     document.addEventListener("DOMContentLoaded", startWhenReady, { once: true });
   }
 })();
