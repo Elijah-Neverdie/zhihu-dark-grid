@@ -65,11 +65,11 @@ https://raw.githubusercontent.com/Elijah-Neverdie/zhihu-dark-grid/master/quora-d
 
 | 版本 | 说明 |
 |------|------|
-| 3.5.13 | 首页视频想法改为打开 `/pin` / `/zvideo` 原页，避免沉浸式 feed 链接 404 |
 | Quora 1.0.3 | 快捷键 W 切换 Dark Grid / 原站 UI 对比 |
 | Quora 1.0.2 | GraphQL 拦截 + 全视口滚动泵送；`@inject-into page` 加速首屏填充 |
 | Quora 1.0.1 | 修复 @require 共享库未注入沙箱导致脚本静默退出；加强 Quora DOM 抓取 |
 | Quora 1.0.0 | 新增 Quora 子插件与 `dark-grid-shared` 共享核心 |
+| 3.5.13 | 修复文章链接误用 `api.zhihu.com/articles/...` 导致 403 |
 | 3.5.12 | 修复 Tab 切换误卸载 UI；关注流改接 `/api/v3/moments`；隐藏热榜/专栏/圈子 |
 | 3.5.11 | 修复误压暗背景/顶栏变窄；关注与推荐流切换时重置网格 |
 | 3.5.10 | 浮层灰阶与压暗背景协调；修复高亮回复深底深字不可读 |
