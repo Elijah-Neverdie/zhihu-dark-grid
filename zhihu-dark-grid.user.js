@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.1
+// @version      3.6.2
 // @description  去顶栏九宫格工具栏；文章页暗色全宽；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
@@ -1296,6 +1296,29 @@ html.zh-dg-art .AnswersNavWrapper .List-item{border-bottom:1px solid rgba(255,25
 html.zh-dg-art .RichContent-inner .RichText,
 html.zh-dg-art .RichContent-inner{font-size:16px!important;line-height:1.8!important;color:#dcdcdc!important;max-width:none!important}
 html.zh-dg-art .RichContent-inner img,html.zh-dg-art .RichContent-inner figure{max-width:100%!important;height:auto!important}
+html.zh-dg-art .QuestionHeader-tags,html.zh-dg-art .QuestionHeader-topics{display:none!important}
+html.zh-dg-art{--dg-br:#c2a58b;--dg-br-dim:#a8957f;--dg-br-line:rgba(176,137,104,.3);--dg-br-fill:rgba(176,137,104,.08);--dg-br-solid:#5a4132;--dg-br-solid-hi:#6a4e3b}
+html.zh-dg-art .Button--blue:not(.Button--primary),
+html.zh-dg-art .VoteButton,
+html.zh-dg-art .VoteButton--up{
+  color:var(--dg-br)!important;background-color:var(--dg-br-fill)!important;border-color:var(--dg-br-line)!important;box-shadow:none!important
+}
+html.zh-dg-art .Button--primary.Button--blue,
+html.zh-dg-art .FollowButton.Button--primary{
+  color:#ecd9c8!important;background-color:var(--dg-br-solid)!important;border-color:var(--dg-br-solid)!important;box-shadow:none!important
+}
+html.zh-dg-art .Button--blue:not(.Button--primary):hover,
+html.zh-dg-art .VoteButton:hover{background-color:rgba(176,137,104,.16)!important;color:#d8bda4!important}
+html.zh-dg-art .Button--primary.Button--blue:hover,
+html.zh-dg-art .FollowButton.Button--primary:hover{background-color:var(--dg-br-solid-hi)!important;border-color:var(--dg-br-solid-hi)!important}
+html.zh-dg-art .Button--blue svg,html.zh-dg-art .VoteButton svg{fill:currentColor!important}
+html.zh-dg-art .QuestionHeader .Button--grey{
+  color:var(--dg-br-dim)!important;background-color:transparent!important;border-color:var(--dg-br-line)!important
+}
+html.zh-dg-art .QuestionHeader .Button--plain,
+html.zh-dg-art .QuestionHeaderActions .Button{color:var(--dg-br-dim)!important}
+html.zh-dg-art .QuestionHeader .Button--plain:hover,
+html.zh-dg-art .QuestionHeader .Button--grey:hover{color:var(--dg-br)!important}
 html.zh-dg-art a{color:inherit}
 `;
 
