@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.5.16
-// @description  高列数下按密度/PPI 缩放字号、侧栏与操作图标
+// @version      3.5.17
+// @description  最短列补齐加载；提高卡片/热榜信息密度
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
 // @supportURL   https://github.com/Elijah-Neverdie/zhihu-dark-grid/issues
@@ -242,10 +242,10 @@ body.zh-dg-v2{
   --dg-card:#1e1e1e;--dg-card2:#262626;--dg-line:rgba(255,255,255,.08);
   --dg-text:#e8e8e8;--dg-sub:#a3a3a3;--dg-mute:#737373;--dg-accent:#9a9a9a;
   --dg-elev:#242424;--dg-max:100%;--dg-side:280px;--dg-img-sat:1;overflow-x:hidden!important;
-  --dg-gap:14px;--dg-pad:14px;--dg-pad-x:14px;--dg-pad-y:14px;
-  --dg-title:15px;--dg-excerpt:13px;--dg-excerpt-text:14px;--dg-full:14px;
-  --dg-ico:32px;--dg-ico-svg:16px;--dg-kind:8px;--dg-ico-gap:2px;--dg-foot-pad:10px;
-  --dg-hot-title:13px;--dg-hot-meta:11px;--dg-widget-title:15px;
+  --dg-gap:10px;--dg-pad:10px;--dg-pad-x:10px;--dg-pad-y:10px;
+  --dg-title:15px;--dg-excerpt:13px;--dg-excerpt-text:13.5px;--dg-full:14px;
+  --dg-ico:28px;--dg-ico-svg:15px;--dg-kind:7px;--dg-ico-gap:1px;--dg-foot-pad:6px;
+  --dg-hot-title:13px;--dg-hot-meta:11px;--dg-widget-title:14px;--dg-side:260px;
   --dg-overlay:#3a3a3a;--dg-overlay-2:#424242;--dg-overlay-3:#4c4c4c;
   --dg-overlay-line:rgba(255,255,255,.14);--dg-overlay-hover:rgba(255,255,255,.1);
   --dg-overlay-link:#e0e0e0;--dg-overlay-link-hover:#ffffff;
@@ -459,63 +459,73 @@ body.zh-dg-v2 #zh-dg-scraper *{pointer-events:none!important}
   display:flex;align-items:flex-start;gap:var(--dg-gap,14px);
 }
 .zh-dg-col{
-  flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:var(--dg-gap,14px);
+  flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:var(--dg-gap,10px);
 }
 .zh-dg-card{
   display:block;width:100%;margin:0;min-width:0;
-  background:var(--dg-card);border:1px solid var(--dg-line);border-radius:var(--dg-radius,14px);
+  background:var(--dg-card);border:1px solid var(--dg-line);border-radius:var(--dg-radius,10px);
   overflow:hidden;box-sizing:border-box;
   transition:border-color .15s ease
 }
 .zh-dg-card:hover{border-color:rgba(255,255,255,.22)}
 .zh-dg-card.is-expanded{border-color:rgba(255,255,255,.35);overflow:visible}
-.zh-dg-card .hd{padding:var(--dg-pad-y,14px) var(--dg-pad-x,14px) 0}
+.zh-dg-card .hd{padding:var(--dg-pad-y,10px) var(--dg-pad-x,10px) 0}
 .zh-dg-card a.title{
   color:var(--dg-text)!important;text-decoration:none!important;
   font-size:var(--dg-title,15px);font-weight:650;
-  line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden
+  line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden
 }
 .zh-dg-card.is-expanded a.title{-webkit-line-clamp:unset;display:block}
-.zh-dg-body{padding:calc(var(--dg-pad-y,14px) * .7) var(--dg-pad-x,14px) 0;cursor:pointer}
+.zh-dg-body{padding:6px var(--dg-pad-x,10px) 0;cursor:pointer}
 .zh-dg-media{
-  width:100%;border-radius:10px;overflow:hidden;background:#111;margin-bottom:10px;
-  aspect-ratio:16/10;max-height:280px;
+  width:100%;border-radius:8px;overflow:hidden;background:#111;margin-bottom:6px;
+  aspect-ratio:16/10;max-height:220px;
   transition:max-height .2s ease,opacity .2s ease,margin .2s ease,padding .2s ease
 }
 .zh-dg-media img{width:100%;height:100%;object-fit:cover;display:block;
   filter:saturate(var(--dg-img-sat,1));transition:filter .2s ease
 }
-.zh-dg-card.has-img .zh-dg-media{aspect-ratio:auto;max-height:280px}
-.zh-dg-card.has-img .zh-dg-media img{height:auto;max-height:280px;object-fit:cover}
-/* 纯文本卡片 */
+.zh-dg-card.has-img .zh-dg-media{aspect-ratio:auto;max-height:220px}
+.zh-dg-card.has-img .zh-dg-media img{height:auto;max-height:220px;object-fit:cover}
+/* 纯文本：扁平底座，少内边距，多显示行 */
 .zh-dg-textblock{
-  margin:0 0 4px;padding:16px 14px;border-radius:12px;
-  background:linear-gradient(160deg,rgba(255,255,255,.06),rgba(255,255,255,.02));
-  border:1px solid rgba(255,255,255,.06);position:relative;min-height:96px;
+  margin:0;padding:8px 8px 8px 10px;border-radius:8px;
+  background:rgba(255,255,255,.04);border:0;position:relative;min-height:0;
+  border-left:2px solid rgba(180,180,180,.45)
 }
-.zh-dg-textblock::before{
-  content:"";position:absolute;left:12px;top:12px;bottom:12px;width:3px;border-radius:3px;
-  background:linear-gradient(180deg,#b0b0b0,#6e6e6e)
-}
+.zh-dg-excerpt-wrap{position:relative;margin:0}
 .zh-dg-excerpt{
-  margin:0;padding-left:12px;font-size:var(--dg-excerpt,13px);line-height:1.65;color:var(--dg-sub);
-  display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;letter-spacing:.2px
+  margin:0;padding:0;font-size:var(--dg-excerpt,13px);line-height:1.55;color:var(--dg-sub);
+  display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;letter-spacing:.15px
 }
-.zh-dg-card.is-text .zh-dg-excerpt{-webkit-line-clamp:8;color:#cfcfcf;font-size:var(--dg-excerpt-text,14px)}
+.zh-dg-card.is-text .zh-dg-excerpt{-webkit-line-clamp:9;color:#d2d2d2;font-size:var(--dg-excerpt-text,13.5px)}
+.zh-dg-card.has-img .zh-dg-excerpt{-webkit-line-clamp:4}
+/* 长文指示：底部渐隐 + 居中省略点，替代大块留白 */
+.zh-dg-more{
+  position:absolute;left:0;right:0;bottom:0;height:22px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(30,30,30,0),var(--dg-card) 88%)
+}
+.zh-dg-card.is-text .zh-dg-more{
+  background:linear-gradient(180deg,rgba(255,255,255,0),rgba(255,255,255,.04) 40%,var(--dg-card) 92%)
+}
+.zh-dg-more::after{
+  content:"···";position:absolute;left:50%;bottom:0;transform:translateX(-50%);
+  color:var(--dg-mute);font-size:11px;letter-spacing:3px;line-height:1
+}
 .zh-dg-full{
-  display:none;margin-top:8px;padding:12px var(--dg-pad-x,14px);border-radius:12px;
+  display:none;margin-top:6px;padding:10px var(--dg-pad-x,10px);border-radius:8px;
   background:rgba(0,0,0,.28);border:1px solid var(--dg-line);
-  color:var(--dg-sub);font-size:var(--dg-full,14px);line-height:1.75;max-height:520px;overflow:auto
+  color:var(--dg-sub);font-size:var(--dg-full,14px);line-height:1.7;max-height:520px;overflow:auto
 }
 .zh-dg-card.is-expanded .zh-dg-full{display:block}
-.zh-dg-card.is-expanded .zh-dg-excerpt,.zh-dg-card.is-expanded .zh-dg-textblock{display:none}
+.zh-dg-card.is-expanded .zh-dg-excerpt-wrap,.zh-dg-card.is-expanded .zh-dg-textblock{display:none}
 .zh-dg-full img,.zh-dg-full video{
   max-width:100%!important;height:auto!important;border-radius:8px;
   filter:saturate(var(--dg-img-sat,1));transition:filter .2s ease
 }
 .zh-dg-full p{margin:0 0 .8em}
 .zh-dg-foot{
-  display:flex;align-items:center;gap:0;padding:6px var(--dg-foot-pad,10px) 10px;
+  display:flex;align-items:center;gap:0;padding:2px var(--dg-foot-pad,6px) 6px;
   color:var(--dg-mute);font-size:12px;position:relative;overflow:hidden;min-width:0
 }
 .zh-dg-icons{
@@ -956,26 +966,21 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
   max-height:0!important;opacity:0!important;margin:0!important;
   transition:max-height .2s ease,opacity .2s ease
 }
-/* 每列底部「待加载」占位（滚到底时像空卡片槽等待） */
+/* 列底加载条：默认极矮，仅 loading 时展开，避免误当成「缺卡」空洞 */
 .zh-dg-pending{
-  display:block;width:100%;box-sizing:border-box;min-height:168px;
-  margin:0;border-radius:14px;overflow:hidden;
-  background:linear-gradient(160deg,rgba(255,255,255,.05),rgba(255,255,255,.02));
-  border:1px solid rgba(255,255,255,.14);
-  position:relative;flex:0 0 auto;
-  pointer-events:none
+  display:block;width:100%;box-sizing:border-box;min-height:6px;height:6px;
+  margin:0;border-radius:6px;overflow:hidden;
+  background:transparent;border:0;position:relative;flex:0 0 auto;pointer-events:none;opacity:.35
 }
-.zh-dg-pending::after{
-  content:"";position:absolute;inset:0;
-  background:linear-gradient(90deg,transparent,rgba(255,255,255,.06),transparent);
-  background-size:200% 100%;opacity:.35
-}
+.zh-dg-pending::after{content:none}
 .zh-dg-pending.is-loading{
-  border-color:rgba(255,255,255,.22);
+  min-height:48px;height:48px;opacity:1;border:1px solid rgba(255,255,255,.14);
   background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.03))
 }
 .zh-dg-pending.is-loading::after{
-  opacity:1;animation:zhDgShimmer 1.1s linear infinite
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent);
+  background-size:200% 100%;opacity:1;animation:zhDgShimmer 1.1s linear infinite
 }
 .zh-dg-pending.is-hidden{display:none!important}
 @keyframes zhDgShimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
@@ -1002,22 +1007,28 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
 .zh-dg-follow .name{font-size:13px}
 .zh-dg-follow .desc{font-size:12px;color:var(--dg-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zh-dg-follow button{border:0;background:#3a3a3a;color:#fff;border-radius:8px;padding:6px 10px;font-size:12px}
-.zh-dg-hotlist{display:flex;flex-direction:column;gap:2px;margin:0 0 10px}
+.zh-dg-hotlist{display:flex;flex-direction:column;gap:0;margin:0 0 8px}
 .zh-dg-hotitem{
-  display:flex;gap:8px;align-items:flex-start;padding:8px 4px;border-radius:8px;
-  text-decoration:none!important;color:inherit!important
+  display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:start;
+  padding:7px 6px;border-radius:8px;text-decoration:none!important;color:inherit!important
 }
-.zh-dg-hotitem:hover{background:rgba(255,255,255,.04)}
+.zh-dg-hotitem:hover{background:rgba(255,255,255,.05)}
 .zh-dg-hotitem .rank{
-  flex:0 0 18px;font-size:13px;font-weight:700;color:var(--dg-mute);line-height:1.4;text-align:center
+  font-size:13px;font-weight:700;color:var(--dg-mute);line-height:1.35;text-align:right;font-variant-numeric:tabular-nums
 }
-.zh-dg-hotitem:nth-child(1) .rank,.zh-dg-hotitem:nth-child(2) .rank,.zh-dg-hotitem:nth-child(3) .rank{color:#d4d4d4}
-.zh-dg-hotitem .body{flex:1;min-width:0}
+.zh-dg-hotitem:nth-child(1) .rank{color:#ff6b6b}
+.zh-dg-hotitem:nth-child(2) .rank{color:#f5a623}
+.zh-dg-hotitem:nth-child(3) .rank{color:#e6c35c}
 .zh-dg-hotitem .ht{
-  font-size:var(--dg-hot-title,13px);line-height:1.4;color:var(--dg-text);
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden
+  font-size:var(--dg-hot-title,13px);line-height:1.35;color:var(--dg-text);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-width:0
 }
-.zh-dg-hotitem .hm{margin-top:3px;font-size:var(--dg-hot-meta,11px);color:var(--dg-mute)}
+.zh-dg-hotitem .hm{
+  justify-self:end;align-self:start;margin:0;padding:1px 0 0;
+  font-size:var(--dg-hot-meta,11px);color:var(--dg-mute);white-space:nowrap;line-height:1.35;
+  font-variant-numeric:tabular-nums
+}
+.zh-dg-hotitem .hm:empty{visibility:hidden}
 .zh-dg-hotempty{font-size:12px;color:var(--dg-mute);padding:4px 0 8px}
 #zh-dg-sentinel{height:32px;width:100%}
 @media(max-width:900px){
@@ -1090,23 +1101,24 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     const ppiBoost = 1 + (dpr - 1) * 0.06;
     const t = (n - COL_MIN) / (COL_MAX - COL_MIN); // 0..1 越密越大
 
-    const title = (15.5 - t * 3.8) * ppiBoost;
-    const excerpt = (13.2 - t * 2.4) * ppiBoost;
-    const excerptText = (14 - t * 2.6) * ppiBoost;
-    const full = (14 - t * 1.8) * ppiBoost;
-    const gap = 14 - t * 6;
-    const padX = 14 - t * 5;
-    const padY = 14 - t * 4;
-    const radius = 14 - t * 4;
-    const side = Math.round(280 - t * 110); // 280 → 170
-    const sidePad = 14 - t * 4;
-    const hotTitle = (13 - t * 1.8) * ppiBoost;
-    const hotMeta = (11 - t * 1.2) * ppiBoost;
-    const widgetTitle = (15 - t * 2.2) * ppiBoost;
-    const layoutGap = 16 - t * 6;
-    const kind = Math.max(6, 8 - t * 2);
-    const footPad = Math.max(4, 10 - t * 5);
-    const icoGap = Math.max(0, 2 - t * 2);
+    const title = (15.2 - t * 3.2) * ppiBoost;
+    const excerpt = (13 - t * 1.8) * ppiBoost;
+    const excerptText = (13.5 - t * 1.8) * ppiBoost;
+    const full = (13.8 - t * 1.4) * ppiBoost;
+    const gap = 10 - t * 4;
+    const padX = 10 - t * 3;
+    const padY = 10 - t * 3;
+    const radius = 10 - t * 2;
+    // 侧栏保底可读宽度（约 220~260）
+    const side = Math.round(260 - t * 40);
+    const sidePad = 12 - t * 3;
+    const hotTitle = (13 - t * 1.2) * ppiBoost;
+    const hotMeta = (11 - t * 0.8) * ppiBoost;
+    const widgetTitle = (14 - t * 1.4) * ppiBoost;
+    const layoutGap = 14 - t * 4;
+    const kind = Math.max(6, 7 - t * 1);
+    const footPad = Math.max(3, 6 - t * 2);
+    const icoGap = Math.max(0, 1 - t);
 
     // 估算单卡可用宽度，保证 7 个图标 + 色点不溢出
     const layout = document.getElementById("zh-dg-layout");
@@ -1220,11 +1232,41 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       grid.appendChild(col);
     }
     const cols = [...grid.children];
-    cards.forEach((card, i) => cols[i % n].appendChild(card));
+    // 重建时按最短列贪心重排，减少高低差
+    cards.forEach((card) => appendToShortestCol(cols, card));
     colCount = n;
     applyDensity(n);
     ensurePendingSlots();
+    queueFillColumns("rebuild");
     return cols;
+  }
+
+  function colCardsHeight(col) {
+    if (!col) return 0;
+    let h = 0;
+    let n = 0;
+    col.querySelectorAll(":scope > .zh-dg-card").forEach((c) => {
+      h += c.offsetHeight || 0;
+      n += 1;
+    });
+    if (n > 1) {
+      const gap = parseFloat(getComputedStyle(col).gap) || 10;
+      h += gap * (n - 1);
+    }
+    return h;
+  }
+
+  function shortestCol(cols) {
+    let best = cols[0];
+    let bestH = Infinity;
+    for (const col of cols) {
+      const h = colCardsHeight(col);
+      if (h < bestH) {
+        bestH = h;
+        best = col;
+      }
+    }
+    return best;
   }
 
   function appendToCol(col, el) {
@@ -1234,22 +1276,93 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     else col.appendChild(el);
   }
 
+  function appendToShortestCol(cols, el) {
+    if (!cols?.length || !el) return null;
+    const col = shortestCol(cols);
+    appendToCol(col, el);
+    return col;
+  }
+
+  function colLastCardBottom(col) {
+    const cards = col.querySelectorAll(":scope > .zh-dg-card");
+    if (!cards.length) {
+      const r = col.getBoundingClientRect();
+      return r.top + window.scrollY;
+    }
+    const last = cards[cards.length - 1];
+    return last.getBoundingClientRect().bottom + window.scrollY;
+  }
+
+  /** 视口内有列底缺口，或列间高度差过大时需要补载 */
+  function columnsNeedFill(edgePx = 220) {
+    const cols = [...document.querySelectorAll("#zh-dg-grid > .zh-dg-col")];
+    if (!cols.length) return true;
+    if (!rendered.size) return true;
+    const viewBottom = window.scrollY + window.innerHeight;
+    let maxB = 0;
+    let minB = Infinity;
+    for (const col of cols) {
+      const b = colLastCardBottom(col);
+      maxB = Math.max(maxB, b);
+      minB = Math.min(minB, b);
+      if (b < viewBottom - edgePx) return true;
+    }
+    if (maxB - minB > 420) return true;
+    return false;
+  }
+
+  let fillQueued = false;
+  let fillRunning = false;
+  function queueFillColumns(reason) {
+    if (fillQueued || fillRunning) return;
+    fillQueued = true;
+    requestAnimationFrame(() => {
+      fillQueued = false;
+      fillColumnsIfNeeded(reason);
+    });
+  }
+
+  async function fillColumnsIfNeeded(reason) {
+    if (!isHome() || !bootUi._active || fillRunning) return;
+    if (feedState.ended) return;
+    fillRunning = true;
+    try {
+      let guard = 0;
+      while (
+        guard < 10 &&
+        isHome() &&
+        bootUi._active &&
+        !feedState.ended &&
+        columnsNeedFill()
+      ) {
+        guard += 1;
+        const before = rendered.size;
+        await loadMore("fill-" + (reason || "auto") + "-" + guard);
+        // 等布局落地再测高度
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        if (rendered.size <= before && !feedState.nextUrl) break;
+        if (!columnsNeedFill()) break;
+      }
+    } finally {
+      fillRunning = false;
+    }
+  }
+
   function ensurePendingSlots() {
     const cols = [...document.querySelectorAll("#zh-dg-grid > .zh-dg-col")];
     if (!cols.length) return;
     const show = !feedState.ended;
-    cols.forEach((col, i) => {
+    cols.forEach((col) => {
       let slot = col.querySelector(":scope > .zh-dg-pending");
       if (!slot) {
         slot = document.createElement("div");
         slot.className = "zh-dg-pending";
         slot.setAttribute("aria-hidden", "true");
-        // 略有高度差，更接近真实卡片槽
-        slot.style.minHeight = `${150 + (i % 3) * 28}px`;
         col.appendChild(slot);
       } else if (slot !== col.lastElementChild) {
         col.appendChild(slot);
       }
+      slot.style.minHeight = "";
       slot.classList.toggle("is-hidden", !show);
     });
   }
@@ -1258,6 +1371,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     const n = calcColCount();
     ensureColumns(n);
     applyDensity(n);
+    queueFillColumns("layout");
   }
 
   function hideUnwantedNavTabs() {
@@ -2463,7 +2577,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       title,
       href: href || location.href,
       img,
-      excerpt: excerpt.slice(0, 180),
+      excerpt: excerpt.slice(0, 360),
       votes,
       comments,
       contentHtml,
@@ -2495,7 +2609,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       }
       const excerpt = text(node.querySelector(".RichContent-inner, .RichText"))
         .replace(/阅读全文|展开全文|收起/g, "")
-        .slice(0, 180);
+        .slice(0, 360);
       let kind = "unknown";
       let id = null;
       const mAns = href.match(/answer\/(\d+)/);
@@ -3058,10 +3172,13 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
   function cardHTML(item) {
     const isText = !item.img;
     const classes = ["zh-dg-card", isText ? "is-text" : "has-img"].join(" ");
+    const excerpt = item.excerpt || (isText ? "点击展开查看完整内容" : "");
+    const excerptBlock = excerpt
+      ? `<div class="zh-dg-excerpt-wrap"><p class="zh-dg-excerpt">${esc(excerpt)}</p><span class="zh-dg-more" aria-hidden="true"></span></div>`
+      : "";
     const bodyInner = isText
-      ? `<div class="zh-dg-textblock"><p class="zh-dg-excerpt">${esc(item.excerpt || "点击展开查看完整内容")}</p></div>`
-      : `<div class="zh-dg-media"><img src="${esc(item.img)}" alt="" loading="lazy" referrerpolicy="no-referrer"></div>
-         ${item.excerpt ? `<p class="zh-dg-excerpt">${esc(item.excerpt)}</p>` : ""}`;
+      ? `<div class="zh-dg-textblock">${excerptBlock}</div>`
+      : `<div class="zh-dg-media"><img src="${esc(item.img)}" alt="" loading="lazy" referrerpolicy="no-referrer"></div>${excerptBlock}`;
     return `<article class="${classes}" data-key="${esc(item.key)}" data-kind="${esc(item.kind || "")}" data-id="${esc(item.id || "")}">
       <div class="hd"><a class="title" href="${esc(item.href)}" target="_blank" rel="noopener">${esc(item.title)}</a></div>
       <div class="zh-dg-body" data-act="expand">
@@ -3114,7 +3231,6 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     const fresh = items.filter((it) => it && !rendered.has(it.key));
     if (!fresh.length) return 0;
     const cols = ensureColumns(calcColCount());
-    const n = cols.length || 1;
     fresh.forEach((it) => {
       rendered.add(it.key);
       store.set(it.key, it);
@@ -3123,7 +3239,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       wrap.innerHTML = cardHTML(it);
       const card = wrap.firstElementChild;
       if (card) {
-        appendToCol(cols[(orderList.length - 1) % n], card);
+        appendToShortestCol(cols, card);
         parkNativeActions(card, it);
       }
     });
@@ -3133,6 +3249,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     setTimeout(linkNativeActions, 1200);
     window.__ZH_DG_COUNT__ = rendered.size;
     setStatus(`已加载 ${rendered.size} 条`);
+    queueFillColumns("render");
     return fresh.length;
   }
 
@@ -3270,14 +3387,16 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
         return;
       }
       box.innerHTML = list
-        .map(
-          (it) => `<a class="zh-dg-hotitem" href="${esc(it.href)}" target="_blank" rel="noopener">
+        .map((it) => {
+          const heat = String(it.heat || "")
+            .replace(/\s*热度\s*$/, "")
+            .trim();
+          return `<a class="zh-dg-hotitem" href="${esc(it.href)}" target="_blank" rel="noopener" title="${esc(it.title)}">
             <span class="rank">${it.rank}</span>
-            <span class="body"><span class="ht">${esc(it.title)}</span>${
-              it.heat ? `<span class="hm">${esc(it.heat)}</span>` : ""
-            }</span>
-          </a>`
-        )
+            <span class="ht">${esc(it.title)}</span>
+            <span class="hm">${esc(heat || "")}</span>
+          </a>`;
+        })
         .join("");
     } catch (e) {
       box.innerHTML = `<div class="zh-dg-hotempty">热榜加载失败：${esc(String(e && e.message || e))}</div>`;
@@ -3756,6 +3875,8 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       loading = false;
       setLoading(false);
       ensurePendingSlots();
+      // fill 循环内部已在测缺口；其它入口触发补齐
+      if (!String(reason || "").startsWith("fill-")) queueFillColumns(reason || "load");
     }
   }
 
@@ -3888,6 +4009,8 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
           if (!isHome() || !bootUi._active) return;
           if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 1600) {
             loadMore("scroll");
+          } else if (columnsNeedFill(260)) {
+            queueFillColumns("scroll-gap");
           }
         },
         { passive: true }
