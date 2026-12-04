@@ -1,6 +1,6 @@
 # 知乎暗色网格油猴脚本
 
-**知乎版本：`3.5.15`** · **Quora 子插件：`1.0.3`** · **共享核心：`1.0.2`**
+**知乎版本：`3.5.16`** · **Quora 子插件：`1.0.3`** · **共享核心：`1.0.2`**
 
 将知乎首页重排为深灰多列瀑布流信息流（类似小红书），支持无限加载、展开全文、评论回复与赞同。
 
@@ -69,6 +69,7 @@ https://raw.githubusercontent.com/Elijah-Neverdie/zhihu-dark-grid/master/quora-d
 | Quora 1.0.2 | GraphQL 拦截 + 全视口滚动泵送；`@inject-into page` 加速首屏填充 |
 | Quora 1.0.1 | 修复 @require 共享库未注入沙箱导致脚本静默退出；加强 Quora DOM 抓取 |
 | Quora 1.0.0 | 新增 Quora 子插件与 `dark-grid-shared` 共享核心 |
+| 3.5.16 | 高列数下按密度/PPI 缩放字号、热榜侧栏宽与底部图标，防溢出 |
 | 3.5.15 | 右上角头像悬停滚轮切换列数 3~8，localStorage 记忆 |
 | 3.5.14 | 赞同左侧用色点标识类型（回答/文章/问题/想法/视频） |
 | 3.5.13 | 修复文章链接误用 `api.zhihu.com/articles/...` 导致 403 |
