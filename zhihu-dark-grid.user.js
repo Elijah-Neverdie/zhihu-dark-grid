@@ -1,19 +1,21 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.5.17
-// @description  最短列补齐加载；提高卡片/热榜信息密度
+// @version      3.6.0
+// @description  去顶栏九宫格工具栏；文章页暗色全宽；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
 // @supportURL   https://github.com/Elijah-Neverdie/zhihu-dark-grid/issues
 // @updateURL    https://raw.githubusercontent.com/Elijah-Neverdie/zhihu-dark-grid/master/zhihu-dark-grid.user.js
 // @downloadURL  https://raw.githubusercontent.com/Elijah-Neverdie/zhihu-dark-grid/master/zhihu-dark-grid.user.js
 // @match        https://www.zhihu.com/*
+// @match        https://zhuanlan.zhihu.com/*
 // @run-at       document-start
 // @inject-into  page
 // @grant        GM_addStyle
 // @grant        GM_xmlhttpRequest
 // @connect      www.zhihu.com
+// @connect      zhuanlan.zhihu.com
 // @connect      127.0.0.1
 // 架构：样式/网格核心已抽至 dark-grid-shared.user.js，供 Quora 子插件 @require；知乎脚本将逐步迁移至共享核心。
 // ==/UserScript==
@@ -22,8 +24,8 @@
   "use strict";
 
   const isHome = () => {
+    if (location.hostname.includes("zhuanlan")) return false;
     const p = location.pathname.replace(/\/+$/, "") || "/";
-    // 仅首页推荐 / 关注流；消息、私信、创作中心、个人页等一律原站
     if (
       p.startsWith("/notifications") ||
       p.startsWith("/messages") ||
@@ -43,6 +45,45 @@
     }
     return p === "/" || p === "/follow" || p.startsWith("/follow/");
   };
+
+  const isArticlePage = () => {
+    if (location.hostname.includes("zhuanlan")) {
+      return /^\/p\//.test(location.pathname);
+    }
+    const p = location.pathname.replace(/\/+$/, "") || "/";
+    return p.startsWith("/question") || p.startsWith("/answer") || /^\/pin\/\d+/.test(p);
+  };
+
+  // 尽早遮罩原站，避免首页白闪一秒
+  (function installBootShield() {
+    const home = isHome();
+    const article = isArticlePage();
+    if (!home && !article) return;
+    document.documentElement.classList.add(home ? "zh-dg-boot-home" : "zh-dg-boot-article");
+    if (document.getElementById("zh-dg-boot-style")) return;
+    const st = document.createElement("style");
+    st.id = "zh-dg-boot-style";
+    st.textContent = `
+html.zh-dg-boot-home,html.zh-dg-boot-article,
+html.zh-dg-boot-home body,html.zh-dg-boot-article body{
+  background:#141414!important;color:#e8e8e8!important
+}
+html.zh-dg-boot-home .AppHeader,
+html.zh-dg-boot-home header[role=banner],
+html.zh-dg-boot-article .AppHeader,
+html.zh-dg-boot-article header[role=banner],
+html.zh-dg-boot-article .ColumnPageHeader,
+html.zh-dg-boot-article .zhihuLogo,
+html.zh-dg-boot-article a[aria-label="知乎"],
+html.zh-dg-boot-article .AppHeader-logo{display:none!important;visibility:hidden!important;height:0!important;overflow:hidden!important}
+html.zh-dg-boot-home .App-main > *:not(#zh-dg-layout),
+html.zh-dg-boot-home #root > .App > .App-main > *:not(#zh-dg-layout){
+  opacity:0!important;pointer-events:none!important
+}
+html.zh-dg-boot-home #zh-dg-layout,html.zh-dg-boot-home #zh-dg-shell{opacity:1!important;pointer-events:auto!important}
+`;
+    document.documentElement.appendChild(st);
+  })();
 
   const feedKind = () => {
     const p = location.pathname.replace(/\/+$/, "") || "/";
@@ -251,12 +292,11 @@ body.zh-dg-v2{
   --dg-overlay-link:#e0e0e0;--dg-overlay-link-hover:#ffffff;
   --dg-overlay-body:#f0f0f0;--dg-overlay-sub:#b0b0b0;--dg-overlay-mute:#8a8a8a
 }
+/* 首页：整栏顶栏移除，信息流置顶 */
 body.zh-dg-v2 .AppHeader,body.zh-dg-v2 header[role=banner]{
-  background:rgba(20,20,20,.96)!important;border-bottom:1px solid var(--dg-line)!important;box-shadow:none!important;
-  width:100%!important;max-width:none!important;min-height:52px!important;height:auto!important;
-  flex:0 0 auto!important;flex-shrink:0!important;
-  position:sticky!important;top:0!important;z-index:10050!important;
-  pointer-events:auto!important;isolation:isolate!important;transform:translateZ(0)
+  display:none!important;visibility:hidden!important;height:0!important;min-height:0!important;
+  max-height:0!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important;
+  position:fixed!important;left:-9999px!important;top:0!important;z-index:-1!important
 }
 body.zh-dg-v2 .AppHeader-inner,
 body.zh-dg-v2 .AppHeader > div,
@@ -453,7 +493,9 @@ body.zh-dg-v2 #zh-dg-scraper *{pointer-events:none!important}
   display:block;box-sizing:border-box
 }
 #zh-dg-main{min-width:0;width:100%}
-#zh-dg-status{color:var(--dg-mute);font-size:12px;margin-bottom:8px;min-height:18px}
+#zh-dg-status{display:none!important}
+body.zh-dg-v2 .App{padding-top:0!important}
+body.zh-dg-v2 .App-main > #zh-dg-layout{margin-top:8px!important}
 /* 按原始顺序从左到右分列；同列内上下紧贴，藏图只收高度、不换列 */
 #zh-dg-grid,.zh-dg-skel{
   display:flex;align-items:flex-start;gap:var(--dg-gap,14px);
@@ -1031,20 +1073,139 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
 .zh-dg-hotitem .hm:empty{visibility:hidden}
 .zh-dg-hotempty{font-size:12px;color:var(--dg-mute);padding:4px 0 8px}
 #zh-dg-sentinel{height:32px;width:100%}
+/* 侧栏九宫格工具栏 */
+.zh-dg-navpad{padding:10px!important;position:relative!important}
+.zh-dg-navgrid{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:8px;position:relative
+}
+.zh-dg-navbtn{
+  appearance:none;border:1px solid var(--dg-line);background:var(--dg-elev);color:#d4d4d4;
+  border-radius:12px;aspect-ratio:1;width:100%;min-height:0;padding:0;margin:0;
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;
+  text-decoration:none!important;position:relative;transition:background .15s,border-color .15s,color .15s
+}
+.zh-dg-navbtn:hover{background:#323232;border-color:rgba(255,255,255,.2);color:#fff}
+.zh-dg-navbtn.is-on{border-color:rgba(255,255,255,.35);color:#fff;background:#303030}
+.zh-dg-navbtn svg{width:20px;height:20px;display:block;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.zh-dg-navbtn .zh-dg-navnum{
+  font-size:15px;font-weight:700;line-height:1;color:inherit;font-variant-numeric:tabular-nums
+}
+.zh-dg-navbtn .zh-dg-navbadge{
+  position:absolute;min-width:16px;height:16px;padding:0 4px;border-radius:999px;
+  background:#e25555;color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center;
+  left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;
+  box-shadow:0 0 0 2px var(--dg-elev)
+}
+.zh-dg-navbtn.has-badge svg{opacity:.22}
+.zh-dg-navbtn.has-badge .zh-dg-navnum{opacity:.22}
+.zh-dg-searchpop{
+  display:none;position:absolute;left:0;right:0;top:calc(100% + 8px);z-index:5;
+  background:var(--dg-card);border:1px solid var(--dg-line);border-radius:12px;padding:8px;
+  box-shadow:0 12px 28px rgba(0,0,0,.45)
+}
+.zh-dg-searchpop.is-open{display:block;animation:zhDgSearchIn .18s ease}
+@keyframes zhDgSearchIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.zh-dg-searchpop input{
+  width:100%;box-sizing:border-box;border-radius:8px;border:1px solid var(--dg-line);
+  background:#1a1a1a;color:#eee;padding:8px 10px;font-size:13px;outline:none
+}
+.zh-dg-searchpop input:focus{border-color:rgba(255,255,255,.28)}
+/* 空网格无文字加载动画 */
+#zh-dg-grid:empty::before,
+#zh-dg-grid.is-booting::before{
+  content:"";display:block;width:100%;height:120px;border-radius:12px;
+  background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.1),rgba(255,255,255,.04));
+  background-size:200% 100%;animation:zhDgShimmer 1.1s linear infinite
+}
 @media(max-width:900px){
   #zh-dg-layout{padding:0 20px 48px}
   #zh-dg-side{display:none!important}
 }
+/* —— 文章 / 回答 / 专栏页暗色全宽 —— */
+body.zh-dg-article,body.zh-dg-article #root{
+  background:#141414!important;color:#e8e8e8!important
+}
+body.zh-dg-article .AppHeader,
+body.zh-dg-article header[role=banner],
+body.zh-dg-article .ColumnPageHeader,
+body.zh-dg-article .AppHeader-logo,
+body.zh-dg-article a.AppHeader-logoLink,
+body.zh-dg-article .ZhihuLogo,
+body.zh-dg-article a[aria-label="知乎"],
+body.zh-dg-article a[aria-label="知乎首页"]{
+  display:none!important;visibility:hidden!important;height:0!important;overflow:hidden!important
+}
+body.zh-dg-article .QuestionHeader,
+body.zh-dg-article .Question-main,
+body.zh-dg-article .Question-mainColumn,
+body.zh-dg-article .Post-Main,
+body.zh-dg-article .Post-content,
+body.zh-dg-article .Post-Row-Content,
+body.zh-dg-article .Post-Row-Content-left,
+body.zh-dg-article .Post-Row-Content-left-article,
+body.zh-dg-article .ColumnPageHeader-Wrapper,
+body.zh-dg-article .css-1qyytj4,
+body.zh-dg-article .css-1vo9jgc,
+body.zh-dg-article main,
+body.zh-dg-article .App-main{
+  max-width:none!important;width:100%!important;margin:0!important;padding-left:24px!important;padding-right:24px!important;
+  box-sizing:border-box!important;background:transparent!important
+}
+body.zh-dg-article .Question-sideColumn,
+body.zh-dg-article .Question-sideColumn--sticky,
+body.zh-dg-article .GlobalSideBar,
+body.zh-dg-article .CssComponent,
+body.zh-dg-article [class*="AuthorInfo"] .FollowButton,
+body.zh-dg-article .Post-SideActions,
+body.zh-dg-article .Catalog,
+body.zh-dg-article .RelatedReadings,
+body.zh-dg-article .CornerButtons,
+body.zh-dg-article .Footer,
+body.zh-dg-article footer{display:none!important}
+/* 专栏：关于作者 / 大家正在搜 */
+body.zh-dg-article .Post-Sub .AuthorInfo,
+body.zh-dg-article .Post-Author,
+body.zh-dg-article .AuthorInfo,
+body.zh-dg-article [class*="Post-Author"],
+body.zh-dg-article .Card:has(.AuthorInfo),
+body.zh-dg-article section:has(> .AuthorInfo),
+body.zh-dg-article .zh-dg-hide-author,
+body.zh-dg-article .zh-dg-hide-searching{
+  display:none!important
+}
+body.zh-dg-article .QuestionHeader-title,
+body.zh-dg-article .Post-Title,
+body.zh-dg-article h1{
+  color:#f0f0f0!important
+}
+body.zh-dg-article .RichText,
+body.zh-dg-article .RichContent-inner,
+body.zh-dg-article .Post-RichTextContainer,
+body.zh-dg-article article{
+  color:#d8d8d8!important;font-size:16px!important;line-height:1.75!important;max-width:920px!important
+}
+body.zh-dg-article .Card,
+body.zh-dg-article .QuestionHeader,
+body.zh-dg-article .AnswerCard,
+body.zh-dg-article .List-item{
+  background:#1e1e1e!important;border-color:rgba(255,255,255,.08)!important;box-shadow:none!important;color:#e8e8e8!important
+}
+body.zh-dg-article a{color:#cfcfcf!important}
 `;
 
   function injectCss() {
+    if (injectCss._done) return;
+    injectCss._done = true;
     if (typeof GM_addStyle === "function") GM_addStyle(CSS);
     else {
       const s = document.createElement("style");
+      s.id = "zh-dg-main-style";
       s.textContent = CSS;
       document.documentElement.appendChild(s);
     }
   }
+  // document-start 尽早注入主样式，缩短原站闪现
+  if (isHome() || isArticlePage()) injectCss();
 
   const rendered = new Set();
   const orderList = []; // 原始纵向顺序
@@ -1162,7 +1323,8 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     const v = setPreferredCols(n);
     if (v == null) return;
     ensureColumns(v);
-    if (announce !== false) setStatus(`列数：${v}（头像悬停滚轮切换 ${COL_MIN}~${COL_MAX}）`);
+    updateColNumBadge();
+    if (announce) setStatus(`列数：${v}`);
   }
 
   function findHeaderAvatarHit() {
@@ -1486,16 +1648,10 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     if (!side) return;
     const layout = ensureLayout();
     if (side.parentElement !== layout) layout.appendChild(side);
-    const header =
-      document.querySelector(".AppHeader") ||
-      document.querySelector("header[role=banner]") ||
-      document.querySelector("header");
-    const bottom = header ? header.getBoundingClientRect().bottom : 64;
-    const top = Math.max(72, Math.ceil(bottom + 10));
-    const topPx = top + "px";
+    // 顶栏已移除：侧栏贴顶
+    const topPx = "12px";
     document.documentElement.style.setProperty("--dg-side-top", topPx);
     document.body?.style.setProperty("--dg-side-top", topPx);
-    // 清掉旧版 fixed 侧栏内联样式，避免叠到网格上
     ["position", "right", "left", "top", "max-height", "z-index", "transform"].forEach((k) => {
       side.style.removeProperty(k);
     });
@@ -3191,10 +3347,8 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
   }
 
   function setStatus(msg) {
-    const el = document.getElementById("zh-dg-status");
-    if (!el) return;
-    const tab = feedKind() === "follow" ? "关注" : "推荐";
-    el.textContent = `${msg} · ${tab} · 拦截${feedState.intercepted} · next=${feedState.nextUrl ? "有" : "无"}`;
+    // 状态栏已隐藏；仅写调试通道
+    dbg({ event: "status", msg: String(msg || "") });
   }
 
   function resetFeedGrid(reason) {
@@ -3248,23 +3402,218 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     setTimeout(linkNativeActions, 400);
     setTimeout(linkNativeActions, 1200);
     window.__ZH_DG_COUNT__ = rendered.size;
+    document.getElementById("zh-dg-grid")?.classList.toggle("is-booting", rendered.size === 0);
     setStatus(`已加载 ${rendered.size} 条`);
     queueFillColumns("render");
     return fresh.length;
   }
 
+  const NAV_SVG = {
+    follow:
+      '<svg viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0-2.8-4M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M3.5 19a4.5 4.5 0 0 1 9 0"/><path d="M13 19a4.5 4.5 0 0 1 7.5-3.2"/></svg>',
+    recommend:
+      '<svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5z"/></svg>',
+    search:
+      '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16.2 16.2 4.3 4.3"/></svg>',
+    add: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+    noti: '<svg viewBox="0 0 24 24"><path d="M6 16h12v-5a6 6 0 1 0-12 0v5z"/><path d="M10 19a2 2 0 0 0 4 0"/><path d="M12 3v1.2"/></svg>',
+    msg: '<svg viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H9l-4 3.2V6.5z"/></svg>',
+    creator:
+      '<svg viewBox="0 0 24 24"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="m13.5 8.5 3 3"/></svg>',
+    me: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 19a6.5 6.5 0 0 1 13 0"/></svg>',
+  };
+
   function sidePanelHTML() {
+    const cols = getPreferredCols() || colCount || 5;
+    const kind = feedKind();
     return `
-      <div class="zh-dg-widget"><h3>创作中心</h3>
-        <a class="zh-dg-sbtn primary" href="https://www.zhihu.com/creator">进入创作中心</a>
-        <a class="zh-dg-sbtn ghost" href="https://www.zhihu.com/question/waiting">等待收录</a></div>
-      <div class="zh-dg-widget"><h3>热门榜单</h3>
-        <div class="zh-dg-hotlist" id="zh-dg-hotlist"><div class="zh-dg-hotempty">加载热榜中…</div></div>
-        <a class="zh-dg-sbtn ghost" href="https://www.zhihu.com/hot" target="_blank" rel="noopener">查看完整榜单</a></div>`;
+      <div class="zh-dg-widget zh-dg-navpad">
+        <div class="zh-dg-navgrid" id="zh-dg-navgrid">
+          <a class="zh-dg-navbtn${kind === "follow" ? " is-on" : ""}" data-nav="follow" href="https://www.zhihu.com/follow" title="关注">${NAV_SVG.follow}</a>
+          <a class="zh-dg-navbtn${kind === "recommend" ? " is-on" : ""}" data-nav="recommend" href="https://www.zhihu.com/" title="推荐">${NAV_SVG.recommend}</a>
+          <button type="button" class="zh-dg-navbtn" data-nav="search" title="搜索">${NAV_SVG.search}</button>
+          <button type="button" class="zh-dg-navbtn" data-nav="add" title="添加">${NAV_SVG.add}</button>
+          <button type="button" class="zh-dg-navbtn" data-nav="noti" title="消息">${NAV_SVG.noti}<span class="zh-dg-navbadge" data-badge="noti" hidden></span></button>
+          <button type="button" class="zh-dg-navbtn" data-nav="msg" title="私信">${NAV_SVG.msg}<span class="zh-dg-navbadge" data-badge="msg" hidden></span></button>
+          <a class="zh-dg-navbtn" data-nav="creator" href="https://www.zhihu.com/creator" title="创作中心">${NAV_SVG.creator}</a>
+          <button type="button" class="zh-dg-navbtn" data-nav="me" title="个人">${NAV_SVG.me}</button>
+          <button type="button" class="zh-dg-navbtn" data-nav="cols" title="列数 ${COL_MIN}~${COL_MAX}（滚轮也可调）"><span class="zh-dg-navnum" data-colnum>${cols}</span></button>
+        </div>
+        <div class="zh-dg-searchpop" id="zh-dg-searchpop">
+          <input type="search" id="zh-dg-search-input" placeholder="搜索知乎" autocomplete="off" />
+        </div>
+      </div>
+      <div class="zh-dg-widget">
+        <div class="zh-dg-hotlist" id="zh-dg-hotlist"><div class="zh-dg-hotempty"></div></div>
+      </div>`;
+  }
+
+  function updateColNumBadge() {
+    const n = getPreferredCols() || colCount || calcColCount();
+    document.querySelectorAll("[data-colnum]").forEach((el) => {
+      el.textContent = String(n);
+    });
+  }
+
+  function setNavBadge(kind, raw) {
+    const el = document.querySelector(`[data-badge="${kind}"]`);
+    const btn = el?.closest?.(".zh-dg-navbtn");
+    if (!el || !btn) return;
+    const t = String(raw || "").trim();
+    if (!t || t === "0") {
+      el.hidden = true;
+      el.textContent = "";
+      btn.classList.remove("has-badge");
+      return;
+    }
+    el.hidden = false;
+    el.textContent = t.length > 3 ? "99+" : t;
+    btn.classList.add("has-badge");
+  }
+
+  function syncNativeBadgesToNav() {
+    const header =
+      document.querySelector(".AppHeader") ||
+      document.querySelector("header[role=banner]") ||
+      document.querySelector("header");
+    if (!header) return;
+    let noti = "";
+    let msg = "";
+    header.querySelectorAll("a, button, [role='button']").forEach((el) => {
+      const aria = (el.getAttribute("aria-label") || "") + (el.getAttribute("title") || "");
+      const href = el.getAttribute("href") || "";
+      const badge =
+        el.querySelector(".Messages-count, .css-ybodb, [class*='Badge'], [class*='count']") ||
+        [...el.querySelectorAll("span, em, i")].find((n) => isDigitBadgeText(n.textContent));
+      const val = badge ? String(badge.textContent || "").trim() : "";
+      if (!val || !isDigitBadgeText(val)) return;
+      if (/消息|通知|notification/i.test(aria) || /\/notifications/.test(href)) noti = val;
+      if (/私信|message|inbox/i.test(aria) || /\/messages|\/inbox/.test(href)) msg = val;
+    });
+    setNavBadge("noti", noti);
+    setNavBadge("msg", msg);
+  }
+
+  function clickNativeHeader(kind) {
+    const header =
+      document.querySelector(".AppHeader") ||
+      document.querySelector("header[role=banner]") ||
+      document.querySelector("header");
+    if (!header) return false;
+    const nodes = [...header.querySelectorAll("a, button, [role='button']")];
+    const hit = nodes.find((el) => {
+      const info = classifyHeaderEntry(el);
+      if (kind === "noti") return info?.kind === "notifications";
+      if (kind === "msg") return info?.kind === "messages";
+      if (kind === "me") {
+        return (
+          el.matches?.("button:has(img.Avatar), a:has(img.Avatar), .AppHeader-profileEntry") ||
+          !!el.querySelector?.("img.Avatar")
+        );
+      }
+      if (kind === "add") {
+        const aria = el.getAttribute("aria-label") || "";
+        return /提问|写文章|发想法/.test(aria) || el.classList.contains("AskButton");
+      }
+      return false;
+    });
+    if (!hit) return false;
+    // 顶栏被藏起：临时允许点击以唤起原站浮层
+    try {
+      hit.style.setProperty("pointer-events", "auto", "important");
+      hit.click();
+    } catch (_) {
+      return false;
+    }
+    return true;
+  }
+
+  function bindSideNav() {
+    const grid = document.getElementById("zh-dg-navgrid");
+    if (!grid || grid.dataset.bound === "1") return;
+    grid.dataset.bound = "1";
+    const pop = document.getElementById("zh-dg-searchpop");
+    const input = document.getElementById("zh-dg-search-input");
+
+    grid.addEventListener("click", (ev) => {
+      const btn = ev.target.closest?.("[data-nav]");
+      if (!btn || !grid.contains(btn)) return;
+      const nav = btn.getAttribute("data-nav");
+      if (nav === "search") {
+        ev.preventDefault();
+        const open = !pop?.classList.contains("is-open");
+        pop?.classList.toggle("is-open", open);
+        if (open) setTimeout(() => input?.focus(), 30);
+        return;
+      }
+      if (nav === "add") {
+        ev.preventDefault();
+        if (!clickNativeHeader("add")) location.href = "https://www.zhihu.com/question/waiting";
+        return;
+      }
+      if (nav === "noti") {
+        ev.preventDefault();
+        if (!clickNativeHeader("noti")) location.href = "https://www.zhihu.com/notifications";
+        return;
+      }
+      if (nav === "msg") {
+        ev.preventDefault();
+        if (!clickNativeHeader("msg")) location.href = "https://www.zhihu.com/messages";
+        return;
+      }
+      if (nav === "me") {
+        ev.preventDefault();
+        if (!clickNativeHeader("me")) location.href = "https://www.zhihu.com/people";
+        return;
+      }
+      if (nav === "cols") {
+        ev.preventDefault();
+        const cur = getPreferredCols() || colCount || calcColCount();
+        const next = cur >= COL_MAX ? COL_MIN : cur + 1;
+        applyColCount(next, false);
+        updateColNumBadge();
+        return;
+      }
+      if (nav === "follow" || nav === "recommend") {
+        // 交由原链接跳转；路由监听会重置网格
+        pop?.classList.remove("is-open");
+      }
+    });
+
+    const colsBtn = grid.querySelector('[data-nav="cols"]');
+    colsBtn?.addEventListener(
+      "wheel",
+      (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const cur = getPreferredCols() || colCount || calcColCount();
+        const next = clampCols(cur + (ev.deltaY > 0 ? -1 : 1));
+        if (next == null || next === cur) return;
+        applyColCount(next, false);
+        updateColNumBadge();
+      },
+      { passive: false }
+    );
+
+    input?.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter") return;
+      const q = String(input.value || "").trim();
+      if (!q) return;
+      location.href = `https://www.zhihu.com/search?type=content&q=${encodeURIComponent(q)}`;
+    });
+
+    document.addEventListener(
+      "click",
+      (ev) => {
+        if (!pop?.classList.contains("is-open")) return;
+        if (ev.target.closest?.("#zh-dg-searchpop, [data-nav='search']")) return;
+        pop.classList.remove("is-open");
+      },
+      true
+    );
   }
 
   function ensureSidePanel() {
-    // 去重：历史 bug 可能留下多个侧栏
     const all = [...document.querySelectorAll("#zh-dg-side")];
     let side = all[0] || null;
     all.slice(1).forEach((el) => el.remove());
@@ -3278,41 +3627,38 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     } else if (side.parentElement !== layout) {
       layout.appendChild(side);
     }
-    if (!side.querySelector("#zh-dg-hotlist")) {
+    if (!side.querySelector("#zh-dg-navgrid") || !side.querySelector("#zh-dg-hotlist")) {
       side.innerHTML = sidePanelHTML();
       loadHotList();
     }
+    bindSideNav();
+    updateColNumBadge();
+    syncNativeBadgesToNav();
     placeSideBelowHeader();
     return side;
   }
 
   function ensureShell() {
-    // 清理旧版残留的快捷按钮 / 猜你想看
     document.getElementById("zh-dg-actions")?.remove();
     document.getElementById("zh-dg-guess")?.remove();
+    // 顶栏仍保留在 DOM 供角标/浮层代理，但视觉已隐藏
     hideHeaderLogo();
     hideZhidaEntry();
     hideUnwantedNavTabs();
     hideMessageBadge();
-    fixHeaderProfileClick();
     ensureHeaderShortcuts();
-    bindAvatarColWheel();
 
     if (document.getElementById("zh-dg-shell")) {
       document.body.classList.add("zh-dg-v2");
-      // 去掉与顶栏重复的「快捷入口」
       document.getElementById("zh-dg-loading")?.remove();
       ensureLayout();
       ensureSidePanel();
-      document.querySelectorAll("#zh-dg-side .zh-dg-widget").forEach((w) => {
-        const h = w.querySelector("h3");
-        if (h && /快捷入口/.test(h.textContent || "")) w.remove();
-      });
       const hot = document.getElementById("zh-dg-hotlist");
       if (hot && !hot.querySelector(".zh-dg-hotitem")) loadHotList();
       ensureScraper();
       placeSideBelowHeader();
       layoutCols();
+      syncNativeBadgesToNav();
       return;
     }
     document.body.classList.add("zh-dg-v2");
@@ -3322,8 +3668,8 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     const shell = document.createElement("div");
     shell.id = "zh-dg-shell";
     shell.innerHTML = `<div id="zh-dg-main">
-      <div id="zh-dg-status">正在重建信息流…</div>
-      <div id="zh-dg-grid"></div>
+      <div id="zh-dg-status" hidden></div>
+      <div id="zh-dg-grid" class="is-booting"></div>
       <div id="zh-dg-sentinel"></div>
     </div>`;
     layout.appendChild(shell);
@@ -3336,6 +3682,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     requestAnimationFrame(() => {
       placeSideBelowHeader();
       layoutCols();
+      syncNativeBadgesToNav();
     });
   }
 
@@ -3936,6 +4283,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
   }
 
   const IMG_SAT_KEY = "zh-dg-img-sat";
+  const IMG_HIDE_KEY = "zh-dg-hide-imgs";
   const IMG_SAT_STEPS = [1, 0.5, 0];
 
   function getImgSat() {
@@ -3944,6 +4292,20 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       if (v === 1 || v === 0.5 || v === 0) return v;
     } catch (_) {}
     return 1;
+  }
+
+  function getHideImgs() {
+    try {
+      return localStorage.getItem(IMG_HIDE_KEY) === "1";
+    } catch (_) {}
+    return false;
+  }
+
+  function setHideImgs(on) {
+    try {
+      localStorage.setItem(IMG_HIDE_KEY, on ? "1" : "0");
+    } catch (_) {}
+    document.body?.classList.toggle("zh-dg-hide-imgs", !!on);
   }
 
   function applyImgSat(v) {
@@ -3966,9 +4328,49 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     return next;
   }
 
+  function scrubArticleExtras() {
+    const kill = (el) => {
+      if (!el || el.nodeType !== 1) return;
+      el.classList.add("zh-dg-hide-author");
+      try {
+        el.style.setProperty("display", "none", "important");
+      } catch (_) {}
+    };
+    document.querySelectorAll("h2, h3, .Card-header, .ContentItem-title, section, aside, .Card").forEach((el) => {
+      const t = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (/^(关于作者|大家正在搜)/.test(t) || (t.includes("关于作者") && t.length < 80)) kill(el.closest(".Card, section, aside") || el);
+      if (t.includes("大家正在搜") && t.length < 200) kill(el.closest(".Card, section, aside") || el);
+    });
+    document.querySelectorAll(".Post-Author, .AuthorInfo, [class*='Post-Author']").forEach(kill);
+  }
+
+  function bootArticleUi() {
+    if (!isArticlePage()) {
+      document.body?.classList.remove("zh-dg-article");
+      document.documentElement.classList.remove("zh-dg-boot-article");
+      return;
+    }
+    injectCss();
+    document.body.classList.add("zh-dg-article");
+    document.documentElement.classList.remove("zh-dg-boot-article");
+    scrubArticleExtras();
+    if (!bootArticleUi._timer) {
+      bootArticleUi._timer = setInterval(() => {
+        if (!isArticlePage()) {
+          clearInterval(bootArticleUi._timer);
+          bootArticleUi._timer = null;
+          document.body?.classList.remove("zh-dg-article");
+          return;
+        }
+        scrubArticleExtras();
+      }, 1200);
+    }
+  }
+
   function bootUi(forceRefresh) {
     if (!isHome()) {
       teardownUi();
+      if (isArticlePage()) bootArticleUi();
       return;
     }
     const kind = feedKind();
@@ -3986,10 +4388,11 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     bootUi._active = true;
     bootUi._feedKind = kind;
     injectCss();
-    document.body.classList.remove("zh-dg-hide-imgs");
+    setHideImgs(getHideImgs());
     applyImgSat(getImgSat());
     ensureShell();
     sync();
+    document.documentElement.classList.remove("zh-dg-boot-home");
     watchMessageBadge();
     watchOverlayTheme();
     dbg({ event: "boot-v3" });
@@ -4032,8 +4435,8 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
             setStatus("图片饱和度：" + label + "（Shift+Q 切换）");
             return;
           }
-          document.body.classList.toggle("zh-dg-hide-imgs");
-          const on = document.body.classList.contains("zh-dg-hide-imgs");
+          const on = !getHideImgs();
+          setHideImgs(on);
           const sat = getImgSat();
           const satHint = sat === 1 ? "" : sat === 0.5 ? " · 半饱和" : " · 灰度";
           setStatus(on ? "已隐藏图片（再按 Q 显示）" + satHint : "已显示图片" + satHint);
@@ -4102,14 +4505,16 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       hideZhidaEntry();
       hideUnwantedNavTabs();
       hideMessageBadge();
-      fixHeaderProfileClick();
       ensureHeaderShortcuts();
-      bindAvatarColWheel();
+      bindSideNav();
+      syncNativeBadgesToNav();
+      updateColNumBadge();
     }, 2000);
 
     bootUi._mo = new MutationObserver(() => {
       if (!isHome()) {
         teardownUi();
+        if (isArticlePage()) bootArticleUi();
         return;
       }
       clearTimeout(bootUi._t);
@@ -4119,22 +4524,30 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
   }
 
   // SPA 路由：离开首页立即恢复原站，回到首页再启用；关注/推荐切换时重置网格
-  let lastRoute = location.pathname;
+  let lastRoute = location.pathname + location.hostname;
   let lastFeedKind = feedKind();
   function checkRoute() {
-    const p = location.pathname;
+    const p = location.pathname + location.hostname;
     const kind = feedKind();
     const feedSwitched = kind !== lastFeedKind;
     if (p === lastRoute && !feedSwitched) {
       if (!isHome() && (document.body?.classList.contains("zh-dg-v2") || document.getElementById("zh-dg-shell"))) {
         teardownUi();
       }
+      if (isArticlePage()) bootArticleUi();
       return;
     }
     lastRoute = p;
     lastFeedKind = kind;
     if (isHome()) bootUi(feedSwitched);
-    else teardownUi();
+    else {
+      teardownUi();
+      if (isArticlePage()) bootArticleUi();
+      else {
+        document.body?.classList.remove("zh-dg-article");
+        document.documentElement.classList.remove("zh-dg-boot-home", "zh-dg-boot-article");
+      }
+    }
   }
   const _pushState = history.pushState.bind(history);
   const _replaceState = history.replaceState.bind(history);
@@ -4151,17 +4564,19 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
   window.addEventListener("popstate", () => queueMicrotask(checkRoute));
   setInterval(checkRoute, 400);
 
-  if (document.body) {
+  function startWhenReady() {
     if (isHome()) bootUi();
+    else if (isArticlePage()) bootArticleUi();
     else teardownUi();
-  } else {
-    document.addEventListener(
-      "DOMContentLoaded",
-      () => {
-        if (isHome()) bootUi();
-        else teardownUi();
-      },
-      { once: true }
-    );
+  }
+  if (document.body) startWhenReady();
+  else {
+    const obs = new MutationObserver(() => {
+      if (!document.body) return;
+      obs.disconnect();
+      startWhenReady();
+    });
+    obs.observe(document.documentElement, { childList: true });
+    document.addEventListener("DOMContentLoaded", startWhenReady, { once: true });
   }
 })();
