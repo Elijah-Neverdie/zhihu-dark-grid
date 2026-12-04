@@ -2,7 +2,7 @@
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
 // @version      3.5.13
-// @description  首页视频想法改为打开 /pin 或 /zvideo 原页，避免沉浸式 feed 链接 404
+// @description  修复文章链接误用 api.zhihu.com 导致 403
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
 // @supportURL   https://github.com/Elijah-Neverdie/zhihu-dark-grid/issues
@@ -2170,46 +2170,41 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     return text(d);
   }
 
-  function isImmersionUrl(url) {
-    return /\/video\/immersion\//i.test(String(url || ""));
-  }
+  /** 把 API 资源 URL 改写成浏览器可打开的前端页 */
+  function toWebUrl(raw, kind, id, questionId) {
+    const s = String(raw || "").trim();
+    const qid = questionId != null ? String(questionId) : "";
+    const oid = id != null ? String(id) : "";
 
-  function pickVideoCover(t) {
-    const v = t?.video || t?.zvideo || {};
-    return (
-      v.thumbnail ||
-      v.thumbnail_url ||
-      v.cover_url ||
-      v.cover ||
-      v.playlist?.hd?.thumbnail ||
-      v.playlist?.sd?.thumbnail ||
-      v.playlist?.ld?.thumbnail ||
-      t?.thumbnail_extra_info?.url ||
-      ""
-    );
-  }
+    // 已是前端页
+    if (/^https?:\/\/(www\.)?zhihu\.com\/(question|pin|zvideo|people)\//i.test(s)) return s;
+    if (/^https?:\/\/zhuanlan\.zhihu\.com\/p\//i.test(s)) return s;
 
-  // 信息流里视频想法的 t.url 常是 /video/immersion/feed/{id}?object_type=pin&scene=
-  // 该路由只在首页 SPA 内可用，新标签整页打开会 404。改写为可独立打开的原页。
-  function canonicalizeZhihuHref(kind, id, url) {
-    const raw = String(url || "").trim();
-    let objectType = String(kind || "").toLowerCase();
-    let objectId = id != null && String(id) !== "" ? String(id) : "";
-    try {
-      const u = new URL(raw, "https://www.zhihu.com");
-      const mFeed = u.pathname.match(/\/video\/immersion\/feed\/(\d+)/i);
-      if (mFeed) {
-        if (!objectId) objectId = mFeed[1];
-        const qt = (u.searchParams.get("object_type") || "").toLowerCase();
-        if (!objectType || objectType === "unknown") objectType = qt;
-      }
-    } catch (_) {}
-    if (objectType === "pin" && objectId) return `https://www.zhihu.com/pin/${objectId}`;
-    if ((objectType === "zvideo" || objectType === "video") && objectId) {
-      return `https://www.zhihu.com/zvideo/${objectId}`;
+    // api.zhihu.com / www.zhihu.com/api 资源路径
+    let m;
+    if ((m = s.match(/\/articles\/(\d+)/i))) return `https://zhuanlan.zhihu.com/p/${m[1]}`;
+    if ((m = s.match(/\/answers\/(\d+)/i))) {
+      if (qid) return `https://www.zhihu.com/question/${qid}/answer/${m[1]}`;
+      return `https://www.zhihu.com/answer/${m[1]}`;
     }
-    if (isImmersionUrl(raw) && objectId) return `https://www.zhihu.com/pin/${objectId}`;
-    return raw;
+    if ((m = s.match(/\/questions\/(\d+)/i))) return `https://www.zhihu.com/question/${m[1]}`;
+    if ((m = s.match(/\/pins\/(\d+)/i))) return `https://www.zhihu.com/pin/${m[1]}`;
+    if ((m = s.match(/\/zvideos\/(\d+)/i))) return `https://www.zhihu.com/zvideo/${m[1]}`;
+
+    // 按类型兜底
+    if (kind === "article" && oid) return `https://zhuanlan.zhihu.com/p/${oid}`;
+    if (kind === "answer" && oid) {
+      return qid
+        ? `https://www.zhihu.com/question/${qid}/answer/${oid}`
+        : `https://www.zhihu.com/answer/${oid}`;
+    }
+    if (kind === "question" && oid) return `https://www.zhihu.com/question/${oid}`;
+    if (kind === "pin" && oid) return `https://www.zhihu.com/pin/${oid}`;
+    if (kind === "zvideo" && oid) return `https://www.zhihu.com/zvideo/${oid}`;
+
+    // 仍含 api.zhihu.com 则丢弃，避免 403
+    if (/api\.zhihu\.com/i.test(s)) return "";
+    return s;
   }
 
   function fromApi(entry) {
@@ -2230,7 +2225,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     if (kind === "pin") {
       kind = "pin";
       id = t.id;
-      href = t.url || `https://www.zhihu.com/pin/${t.id}`;
+      href = toWebUrl(t.url, "pin", t.id);
       const pinText = Array.isArray(t.content)
         ? t.content.map((c) => c?.content || "").filter(Boolean).join("\n")
         : t.excerpt || t.content_html || "";
@@ -2239,13 +2234,11 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       contentHtml = t.content_html || pinText;
       votes = t.like_count || t.reaction_count || 0;
       comments = t.comment_count || 0;
-      img = t.images?.[0]?.url || t.images?.[0] || pickVideoCover(t) || "";
+      img = t.images?.[0]?.url || t.images?.[0] || "";
     } else if (kind === "answer" || t.question) {
       kind = "answer";
       title = t.question?.title || t.title || "";
-      href = t.question?.id
-        ? `https://www.zhihu.com/question/${t.question.id}/answer/${t.id}`
-        : t.url || "";
+      href = toWebUrl(t.url, "answer", t.id, t.question?.id);
       excerpt = strip(t.excerpt || t.content || "");
       contentHtml = t.content || "";
       votes = t.voteup_count || 0;
@@ -2254,7 +2247,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       id = t.id;
     } else if (kind === "article") {
       title = t.title || "";
-      href = t.url || `https://zhuanlan.zhihu.com/p/${t.id}`;
+      href = toWebUrl(t.url, "article", t.id);
       excerpt = strip(t.excerpt || t.content || "");
       contentHtml = t.content || "";
       votes = t.voteup_count || 0;
@@ -2262,27 +2255,25 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       img = t.image_url || t.thumbnail || t.title_image || "";
     } else if (kind === "question") {
       title = t.title || "";
-      href = t.url || `https://www.zhihu.com/question/${t.id}`;
+      href = toWebUrl(t.url, "question", t.id);
       excerpt = strip(t.excerpt || "");
       comments = t.answer_count || 0;
       votes = t.follower_count || 0;
-    } else if (kind === "zvideo" || kind === "video") {
-      kind = "zvideo";
+    } else if (kind === "zvideo") {
       title = t.title || "";
-      href = t.url || `https://www.zhihu.com/zvideo/${t.id}`;
+      href = toWebUrl(t.url, "zvideo", t.id);
       excerpt = strip(t.description || t.excerpt || "");
-      img = t.image_url || t.thumbnail || pickVideoCover(t) || "";
+      img = t.image_url || t.thumbnail || "";
       votes = t.voteup_count || 0;
       comments = t.comment_count || 0;
     } else {
       title = t.title || t.question?.title || "";
-      href = t.url || "";
+      href = toWebUrl(t.url, kind, t.id, t.question?.id);
       excerpt = strip(t.excerpt || t.content || "");
-      img = t.thumbnail || t.image_url || pickVideoCover(t) || "";
+      img = t.thumbnail || t.image_url || "";
       kind = kind || "unknown";
     }
     if (!img && entry.common_card?.cover) img = entry.common_card.cover;
-    href = canonicalizeZhihuHref(kind, id, href);
     title = String(title || "").trim();
     if (!title && entry.action_text) title = String(entry.action_text).trim();
     if (!title && entry.action_text_tpl && Array.isArray(entry.actors) && entry.actors.length) {
@@ -2290,6 +2281,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       title = String(entry.action_text_tpl).replace(/\{\}/g, names).trim();
     }
     if (!title) return null;
+    href = toWebUrl(href, kind, id, t.question?.id) || href;
     const key = (href || "") + "|" + title;
     const rel = t.relationship || {};
     const voting = Number(rel.voting);
@@ -2319,10 +2311,9 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       const title = text(node.querySelector(".ContentItem-title, h2"));
       if (!title) return;
       const a =
-        node.querySelector(
-          ".ContentItem-title a, h2 a, a[href*='/question/'], a[href*='zhuanlan'], a[href*='/pin/'], a[href*='/zvideo/'], a[href*='/video/immersion/']"
-        ) || node.querySelector("a");
-      let href = a?.href || location.href;
+        node.querySelector(".ContentItem-title a, h2 a, a[href*='/question/'], a[href*='zhuanlan']") ||
+        node.querySelector("a");
+      const href = a?.href || location.href;
       let img = "";
       for (const im of node.querySelectorAll("img")) {
         const src = im.getAttribute("data-actualsrc") || im.src || "";
@@ -2339,8 +2330,6 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       const mAns = href.match(/answer\/(\d+)/);
       const mArt = href.match(/zhuanlan\.zhihu\.com\/p\/(\d+)/) || href.match(/\/p\/(\d+)/);
       const mZv = href.match(/zvideo\/(\d+)/);
-      const mPin = href.match(/\/pin\/(\d+)/);
-      const mImm = href.match(/\/video\/immersion\/feed\/(\d+)/);
       const mQ = href.match(/question\/(\d+)/);
       if (mAns) {
         kind = "answer";
@@ -2351,17 +2340,6 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       } else if (mZv) {
         kind = "zvideo";
         id = mZv[1];
-      } else if (mPin) {
-        kind = "pin";
-        id = mPin[1];
-      } else if (mImm) {
-        id = mImm[1];
-        try {
-          const qt = new URL(href, location.origin).searchParams.get("object_type") || "";
-          kind = qt === "zvideo" || qt === "video" ? "zvideo" : "pin";
-        } catch (_) {
-          kind = "pin";
-        }
       } else if (mQ) {
         kind = "question";
         id = mQ[1];
@@ -2369,7 +2347,6 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       const all = text(node);
       const v = all.match(/([\d.]+ ?万?)?\s*赞同/);
       const c = all.match(/([\d.]+ ?万?)?\s*条?评论/);
-      href = canonicalizeZhihuHref(kind, id, href);
       SEEN.add(node);
       out.push({
         key: href + "|" + title,
@@ -2418,8 +2395,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
         const id = String(item.id);
         if (item.kind === "answer" && node.querySelector(`a[href*="/answer/${id}"]`)) return node;
         if (item.kind === "article" && node.querySelector(`a[href*="/p/${id}"]`)) return node;
-        if (item.kind === "zvideo" && node.querySelector(`a[href*="/zvideo/${id}"], a[href*="/video/immersion/feed/${id}"]`)) return node;
-        if (item.kind === "pin" && node.querySelector(`a[href*="/pin/${id}"], a[href*="/video/immersion/feed/${id}"]`)) return node;
+        if (item.kind === "zvideo" && node.querySelector(`a[href*="/zvideo/${id}"]`)) return node;
         if (item.kind === "question" && node.querySelector(`a[href*="/question/${id}"]`)) return node;
       }
       if (item.href) {
@@ -2441,33 +2417,16 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       const title = text(node.querySelector(".ContentItem-title, h2"));
       if (!title) return;
       const a =
-        node.querySelector(
-          ".ContentItem-title a, h2 a, a[href*='/question/'], a[href*='zhuanlan'], a[href*='/pin/'], a[href*='/zvideo/'], a[href*='/video/immersion/']"
-        ) || node.querySelector("a");
-      const hrefRaw = a?.href || location.href;
-      const mAns = hrefRaw.match(/answer\/(\d+)/);
-      const mArt = hrefRaw.match(/\/p\/(\d+)/);
-      const mZv = hrefRaw.match(/zvideo\/(\d+)/);
-      const mPin = hrefRaw.match(/\/pin\/(\d+)/);
-      const mImm = hrefRaw.match(/\/video\/immersion\/feed\/(\d+)/);
-      const id = (mAns && mAns[1]) || (mArt && mArt[1]) || (mZv && mZv[1]) || (mPin && mPin[1]) || (mImm && mImm[1]);
-      let kindHint = "unknown";
-      if (mAns) kindHint = "answer";
-      else if (mArt) kindHint = "article";
-      else if (mZv) kindHint = "zvideo";
-      else if (mPin) kindHint = "pin";
-      else if (mImm) {
-        try {
-          const qt = new URL(hrefRaw, location.origin).searchParams.get("object_type") || "";
-          kindHint = qt === "zvideo" || qt === "video" ? "zvideo" : "pin";
-        } catch (_) {
-          kindHint = "pin";
-        }
-      }
-      const href = canonicalizeZhihuHref(kindHint, id, hrefRaw);
+        node.querySelector(".ContentItem-title a, h2 a, a[href*='/question/'], a[href*='zhuanlan']") ||
+        node.querySelector("a");
+      const href = a?.href || location.href;
       const key = href + "|" + title;
       let item = store.get(key);
       if (!item) {
+        const mAns = href.match(/answer\/(\d+)/);
+        const mArt = href.match(/\/p\/(\d+)/);
+        const mZv = href.match(/zvideo\/(\d+)/);
+        const id = (mAns && mAns[1]) || (mArt && mArt[1]) || (mZv && mZv[1]);
         if (id) {
           for (const it of store.values()) {
             if (String(it.id) === id) {
@@ -3088,16 +3047,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       entry?.title ||
       "";
     if (!title) return null;
-    let href =
-      t.link?.url ||
-      t.url ||
-      t.question?.url ||
-      "";
-    if (href.includes("api.zhihu.com/questions/")) {
-      href = href.replace("https://api.zhihu.com/questions/", "https://www.zhihu.com/question/");
-    } else if (href.includes("/questions/")) {
-      href = href.replace("/questions/", "/question/");
-    }
+    let href = toWebUrl(t.link?.url || t.url || t.question?.url || "", "question", t.id);
     if (!href && t.id) href = `https://www.zhihu.com/question/${t.id}`;
     const heat =
       entry?.detail_text ||
