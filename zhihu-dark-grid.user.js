@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.5.15
-// @description  头像悬停滚轮切换列数 3~8 并记忆
+// @version      3.5.16
+// @description  高列数下按密度/PPI 缩放字号、侧栏与操作图标
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
 // @supportURL   https://github.com/Elijah-Neverdie/zhihu-dark-grid/issues
@@ -242,6 +242,10 @@ body.zh-dg-v2{
   --dg-card:#1e1e1e;--dg-card2:#262626;--dg-line:rgba(255,255,255,.08);
   --dg-text:#e8e8e8;--dg-sub:#a3a3a3;--dg-mute:#737373;--dg-accent:#9a9a9a;
   --dg-elev:#242424;--dg-max:100%;--dg-side:280px;--dg-img-sat:1;overflow-x:hidden!important;
+  --dg-gap:14px;--dg-pad:14px;--dg-pad-x:14px;--dg-pad-y:14px;
+  --dg-title:15px;--dg-excerpt:13px;--dg-excerpt-text:14px;--dg-full:14px;
+  --dg-ico:32px;--dg-ico-svg:16px;--dg-kind:8px;--dg-ico-gap:2px;--dg-foot-pad:10px;
+  --dg-hot-title:13px;--dg-hot-meta:11px;--dg-widget-title:15px;
   --dg-overlay:#3a3a3a;--dg-overlay-2:#424242;--dg-overlay-3:#4c4c4c;
   --dg-overlay-line:rgba(255,255,255,.14);--dg-overlay-hover:rgba(255,255,255,.1);
   --dg-overlay-link:#e0e0e0;--dg-overlay-link-hover:#ffffff;
@@ -441,7 +445,7 @@ body.zh-dg-v2 #zh-dg-scraper{
 body.zh-dg-v2 #zh-dg-scraper *{pointer-events:none!important}
 /* 主区 + 侧栏：flex 双栏强分离（避免 fixed 侧栏在浮层 transform 下叠到网格上） */
 #zh-dg-layout{
-  display:flex;align-items:flex-start;gap:16px;width:100%;max-width:var(--dg-max);
+  display:flex;align-items:flex-start;gap:var(--dg-layout-gap,16px);width:100%;max-width:var(--dg-max);
   margin:0 auto;padding:0 20px 48px;box-sizing:border-box
 }
 #zh-dg-shell{
@@ -452,26 +456,27 @@ body.zh-dg-v2 #zh-dg-scraper *{pointer-events:none!important}
 #zh-dg-status{color:var(--dg-mute);font-size:12px;margin-bottom:8px;min-height:18px}
 /* 按原始顺序从左到右分列；同列内上下紧贴，藏图只收高度、不换列 */
 #zh-dg-grid,.zh-dg-skel{
-  display:flex;align-items:flex-start;gap:14px;
+  display:flex;align-items:flex-start;gap:var(--dg-gap,14px);
 }
 .zh-dg-col{
-  flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:14px;
+  flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:var(--dg-gap,14px);
 }
 .zh-dg-card{
   display:block;width:100%;margin:0;min-width:0;
-  background:var(--dg-card);border:1px solid var(--dg-line);border-radius:14px;
-  overflow:visible;box-sizing:border-box;
+  background:var(--dg-card);border:1px solid var(--dg-line);border-radius:var(--dg-radius,14px);
+  overflow:hidden;box-sizing:border-box;
   transition:border-color .15s ease
 }
 .zh-dg-card:hover{border-color:rgba(255,255,255,.22)}
-.zh-dg-card.is-expanded{border-color:rgba(255,255,255,.35)}
-.zh-dg-card .hd{padding:14px 14px 0}
+.zh-dg-card.is-expanded{border-color:rgba(255,255,255,.35);overflow:visible}
+.zh-dg-card .hd{padding:var(--dg-pad-y,14px) var(--dg-pad-x,14px) 0}
 .zh-dg-card a.title{
-  color:var(--dg-text)!important;text-decoration:none!important;font-size:15px;font-weight:650;
-  line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden
+  color:var(--dg-text)!important;text-decoration:none!important;
+  font-size:var(--dg-title,15px);font-weight:650;
+  line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden
 }
 .zh-dg-card.is-expanded a.title{-webkit-line-clamp:unset;display:block}
-.zh-dg-body{padding:10px 14px 0;cursor:pointer}
+.zh-dg-body{padding:calc(var(--dg-pad-y,14px) * .7) var(--dg-pad-x,14px) 0;cursor:pointer}
 .zh-dg-media{
   width:100%;border-radius:10px;overflow:hidden;background:#111;margin-bottom:10px;
   aspect-ratio:16/10;max-height:280px;
@@ -493,14 +498,14 @@ body.zh-dg-v2 #zh-dg-scraper *{pointer-events:none!important}
   background:linear-gradient(180deg,#b0b0b0,#6e6e6e)
 }
 .zh-dg-excerpt{
-  margin:0;padding-left:12px;font-size:13px;line-height:1.7;color:var(--dg-sub);
+  margin:0;padding-left:12px;font-size:var(--dg-excerpt,13px);line-height:1.65;color:var(--dg-sub);
   display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;letter-spacing:.2px
 }
-.zh-dg-card.is-text .zh-dg-excerpt{-webkit-line-clamp:8;color:#cfcfcf;font-size:14px}
+.zh-dg-card.is-text .zh-dg-excerpt{-webkit-line-clamp:8;color:#cfcfcf;font-size:var(--dg-excerpt-text,14px)}
 .zh-dg-full{
-  display:none;margin-top:8px;padding:12px 14px;border-radius:12px;
+  display:none;margin-top:8px;padding:12px var(--dg-pad-x,14px);border-radius:12px;
   background:rgba(0,0,0,.28);border:1px solid var(--dg-line);
-  color:var(--dg-sub);font-size:14px;line-height:1.75;max-height:520px;overflow:auto
+  color:var(--dg-sub);font-size:var(--dg-full,14px);line-height:1.75;max-height:520px;overflow:auto
 }
 .zh-dg-card.is-expanded .zh-dg-full{display:block}
 .zh-dg-card.is-expanded .zh-dg-excerpt,.zh-dg-card.is-expanded .zh-dg-textblock{display:none}
@@ -510,15 +515,16 @@ body.zh-dg-v2 #zh-dg-scraper *{pointer-events:none!important}
 }
 .zh-dg-full p{margin:0 0 .8em}
 .zh-dg-foot{
-  display:flex;align-items:center;gap:2px;padding:6px 10px 12px;
-  color:var(--dg-mute);font-size:12px;position:relative;overflow:visible
+  display:flex;align-items:center;gap:0;padding:6px var(--dg-foot-pad,10px) 10px;
+  color:var(--dg-mute);font-size:12px;position:relative;overflow:hidden;min-width:0
 }
 .zh-dg-icons{
-  display:flex;align-items:center;flex-wrap:nowrap;gap:2px;width:100%;min-width:0
+  display:flex;align-items:center;flex-wrap:nowrap;gap:var(--dg-ico-gap,2px);
+  width:100%;min-width:0;max-width:100%;overflow:hidden;box-sizing:border-box
 }
 .zh-dg-kind{
-  flex:0 0 auto;width:8px;height:8px;border-radius:50%;margin:0 6px 0 4px;
-  box-shadow:0 0 0 1px rgba(0,0,0,.35)
+  flex:0 0 var(--dg-kind,8px);width:var(--dg-kind,8px);height:var(--dg-kind,8px);
+  border-radius:50%;margin:0 4px 0 2px;box-shadow:0 0 0 1px rgba(0,0,0,.35)
 }
 .zh-dg-kind[data-kind="answer"]{background:#4ea1ff}
 .zh-dg-kind[data-kind="article"]{background:#3dd68c}
@@ -529,12 +535,17 @@ body.zh-dg-v2 #zh-dg-scraper *{pointer-events:none!important}
 .zh-dg-ico{
   appearance:none;border:0;background:transparent;color:#a8a8a8;cursor:pointer;
   display:inline-flex;align-items:center;justify-content:center;
-  width:32px;height:32px;padding:0;border-radius:8px;flex:0 0 32px;
-  font-size:15px;line-height:1;user-select:none
+  width:var(--dg-ico,32px);height:var(--dg-ico,32px);padding:0;
+  border-radius:calc(var(--dg-ico,32px) * .25);
+  flex:1 1 0;min-width:0;max-width:var(--dg-ico,32px);
+  font-size:15px;line-height:1;user-select:none;box-sizing:border-box
 }
 .zh-dg-ico:hover{background:rgba(255,255,255,.1);color:#f0f0f0}
 .zh-dg-ico.is-on{color:#ffffff}
-.zh-dg-ico svg{width:16px;height:16px;display:block;fill:currentColor;flex-shrink:0}
+.zh-dg-ico svg{
+  width:var(--dg-ico-svg,16px);height:var(--dg-ico-svg,16px);
+  display:block;fill:currentColor;flex-shrink:0
+}
 /* 原站操作栏：勿再搬进 slot（会打断 React）；点击时临时浮起 */
 .zh-dg-native-slot{display:none!important}
 body.zh-dg-v2 #zh-dg-scraper.zh-dg-scraper-live{
@@ -971,6 +982,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
 #zh-dg-side{
   position:sticky!important;top:var(--dg-side-top,88px)!important;
   flex:0 0 var(--dg-side)!important;width:var(--dg-side)!important;
+  max-width:var(--dg-side)!important;min-width:0!important;
   display:flex!important;flex-direction:column;gap:12px;
   max-height:calc(100vh - var(--dg-side-top, 88px) - 16px);overflow:auto;
   z-index:2!important;box-sizing:border-box;pointer-events:auto;
@@ -978,9 +990,9 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
 }
 .zh-dg-widget{
   background:var(--dg-card)!important;border:1px solid var(--dg-line)!important;
-  border-radius:12px;padding:14px;opacity:1!important
+  border-radius:12px;padding:var(--dg-side-pad,14px);opacity:1!important
 }
-.zh-dg-widget h3{margin:0 0 12px;font-size:15px}
+.zh-dg-widget h3{margin:0 0 10px;font-size:var(--dg-widget-title,15px)}
 .zh-dg-banner{display:none}
 .zh-dg-sbtn{display:block;width:100%;height:36px;border-radius:8px;border:0;text-align:center;line-height:36px;text-decoration:none!important;margin-bottom:8px;font-size:13px;box-sizing:border-box}
 .zh-dg-sbtn.primary{background:#3a3a3a;color:#fff!important}
@@ -1002,10 +1014,10 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
 .zh-dg-hotitem:nth-child(1) .rank,.zh-dg-hotitem:nth-child(2) .rank,.zh-dg-hotitem:nth-child(3) .rank{color:#d4d4d4}
 .zh-dg-hotitem .body{flex:1;min-width:0}
 .zh-dg-hotitem .ht{
-  font-size:13px;line-height:1.45;color:var(--dg-text);
+  font-size:var(--dg-hot-title,13px);line-height:1.4;color:var(--dg-text);
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden
 }
-.zh-dg-hotitem .hm{margin-top:4px;font-size:11px;color:var(--dg-mute)}
+.zh-dg-hotitem .hm{margin-top:3px;font-size:var(--dg-hot-meta,11px);color:var(--dg-mute)}
 .zh-dg-hotempty{font-size:12px;color:var(--dg-mute);padding:4px 0 8px}
 #zh-dg-sentinel{height:32px;width:100%}
 @media(max-width:900px){
@@ -1064,6 +1076,74 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     const w = grid?.clientWidth || 0;
     if (w < 40) return Math.max(COL_MIN, colCount || COL_MIN);
     return clampCols(Math.floor((w + COL_GAP) / (COL_W + COL_GAP))) || COL_MIN;
+  }
+
+  function px(n) {
+    return `${Math.round(n * 10) / 10}px`;
+  }
+
+  /** 按列数 + devicePixelRatio 缩放字号 / 侧栏 / 图标，避免窄卡溢出 */
+  function applyDensity(cols) {
+    const n = clampCols(cols) || colCount || COL_MIN;
+    const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+    // 高 PPI 略放大，抵消物理像素更密带来的偏小感
+    const ppiBoost = 1 + (dpr - 1) * 0.06;
+    const t = (n - COL_MIN) / (COL_MAX - COL_MIN); // 0..1 越密越大
+
+    const title = (15.5 - t * 3.8) * ppiBoost;
+    const excerpt = (13.2 - t * 2.4) * ppiBoost;
+    const excerptText = (14 - t * 2.6) * ppiBoost;
+    const full = (14 - t * 1.8) * ppiBoost;
+    const gap = 14 - t * 6;
+    const padX = 14 - t * 5;
+    const padY = 14 - t * 4;
+    const radius = 14 - t * 4;
+    const side = Math.round(280 - t * 110); // 280 → 170
+    const sidePad = 14 - t * 4;
+    const hotTitle = (13 - t * 1.8) * ppiBoost;
+    const hotMeta = (11 - t * 1.2) * ppiBoost;
+    const widgetTitle = (15 - t * 2.2) * ppiBoost;
+    const layoutGap = 16 - t * 6;
+    const kind = Math.max(6, 8 - t * 2);
+    const footPad = Math.max(4, 10 - t * 5);
+    const icoGap = Math.max(0, 2 - t * 2);
+
+    // 估算单卡可用宽度，保证 7 个图标 + 色点不溢出
+    const layout = document.getElementById("zh-dg-layout");
+    const layoutW = layout?.clientWidth || window.innerWidth || 1400;
+    const gridAvail = Math.max(240, layoutW - side - layoutGap - 40);
+    const cardW = Math.max(96, (gridAvail - gap * (n - 1)) / n);
+    const iconsBudget = Math.max(70, cardW - footPad * 2 - kind - 8);
+    const ico = Math.max(16, Math.min(32, Math.floor(iconsBudget / 7)));
+    const icoSvg = Math.max(11, Math.min(16, Math.round(ico * 0.52)));
+
+    const vars = {
+      "--dg-title": px(title),
+      "--dg-excerpt": px(excerpt),
+      "--dg-excerpt-text": px(excerptText),
+      "--dg-full": px(full),
+      "--dg-gap": px(gap),
+      "--dg-pad": px(padX),
+      "--dg-pad-x": px(padX),
+      "--dg-pad-y": px(padY),
+      "--dg-radius": px(radius),
+      "--dg-side": px(side),
+      "--dg-side-pad": px(sidePad),
+      "--dg-hot-title": px(hotTitle),
+      "--dg-hot-meta": px(hotMeta),
+      "--dg-widget-title": px(widgetTitle),
+      "--dg-layout-gap": px(layoutGap),
+      "--dg-kind": px(kind),
+      "--dg-foot-pad": px(footPad),
+      "--dg-ico-gap": px(icoGap),
+      "--dg-ico": px(ico),
+      "--dg-ico-svg": px(icoSvg),
+    };
+    const roots = [document.documentElement, document.body].filter(Boolean);
+    roots.forEach((root) => {
+      root.setAttribute("data-zh-dg-cols", String(n));
+      Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
+    });
   }
 
   function applyColCount(n, announce) {
@@ -1127,6 +1207,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       grid.children.length !== n ||
       ![...grid.children].every((c) => c.classList.contains("zh-dg-col"));
     if (!needRebuild) {
+      applyDensity(n);
       ensurePendingSlots();
       return [...grid.children];
     }
@@ -1141,6 +1222,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     const cols = [...grid.children];
     cards.forEach((card, i) => cols[i % n].appendChild(card));
     colCount = n;
+    applyDensity(n);
     ensurePendingSlots();
     return cols;
   }
@@ -1173,7 +1255,9 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
   }
 
   function layoutCols() {
-    ensureColumns(calcColCount());
+    const n = calcColCount();
+    ensureColumns(n);
+    applyDensity(n);
   }
 
   function hideUnwantedNavTabs() {
