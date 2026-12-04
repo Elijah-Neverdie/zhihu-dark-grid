@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.5.13
-// @description  修复文章链接误用 api.zhihu.com 导致 403
+// @version      3.5.14
+// @description  赞同左侧类型色点；文章链接改写前端页
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
 // @supportURL   https://github.com/Elijah-Neverdie/zhihu-dark-grid/issues
@@ -516,6 +516,16 @@ body.zh-dg-v2 #zh-dg-scraper *{pointer-events:none!important}
 .zh-dg-icons{
   display:flex;align-items:center;flex-wrap:nowrap;gap:2px;width:100%;min-width:0
 }
+.zh-dg-kind{
+  flex:0 0 auto;width:8px;height:8px;border-radius:50%;margin:0 6px 0 4px;
+  box-shadow:0 0 0 1px rgba(0,0,0,.35)
+}
+.zh-dg-kind[data-kind="answer"]{background:#4ea1ff}
+.zh-dg-kind[data-kind="article"]{background:#3dd68c}
+.zh-dg-kind[data-kind="question"]{background:#f5a623}
+.zh-dg-kind[data-kind="pin"]{background:#b388ff}
+.zh-dg-kind[data-kind="zvideo"]{background:#ff6b6b}
+.zh-dg-kind[data-kind="unknown"],.zh-dg-kind:not([data-kind]){background:#737373}
 .zh-dg-ico{
   appearance:none;border:0;background:transparent;color:#a8a8a8;cursor:pointer;
   display:inline-flex;align-items:center;justify-content:center;
@@ -2458,12 +2468,24 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     more: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18" cy="12" r="1.8"/></svg>',
   };
 
+  const KIND_LABEL = {
+    answer: "回答",
+    article: "文章",
+    question: "问题",
+    pin: "想法",
+    zvideo: "视频",
+    unknown: "其他",
+  };
+
   function footIconsHTML(item) {
     const upOn = item?.voted ? " is-on" : "";
     const downOn = item?.votedDown ? " is-on" : "";
     const likeOn = item?.liked ? " is-on" : "";
     const colOn = item?.collected ? " is-on" : "";
+    const kind = KIND_LABEL[item?.kind] ? item.kind : "unknown";
+    const kindLab = KIND_LABEL[kind] || "其他";
     return `<div class="zh-dg-icons">
+      <span class="zh-dg-kind" data-kind="${esc(kind)}" title="${esc(kindLab)}" aria-label="类型：${esc(kindLab)}"></span>
       <button type="button" class="zh-dg-ico${upOn}" data-proxy="vote-up" title="赞同" aria-label="赞同">${ICO.up}</button>
       <button type="button" class="zh-dg-ico${downOn}" data-proxy="vote-down" title="反对" aria-label="反对">${ICO.down}</button>
       <button type="button" class="zh-dg-ico" data-proxy="comment" title="评论" aria-label="评论">${ICO.comment}</button>
