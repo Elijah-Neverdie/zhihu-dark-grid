@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.5.14
-// @description  赞同左侧类型色点；文章链接改写前端页
+// @version      3.5.15
+// @description  头像悬停滚轮切换列数 3~8 并记忆
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
 // @supportURL   https://github.com/Elijah-Neverdie/zhihu-dark-grid/issues
@@ -1029,13 +1029,90 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
   const store = new Map(); // key -> item meta
   const COL_W = 280;
   const COL_GAP = 14;
+  const COL_MIN = 3;
+  const COL_MAX = 8;
+  const COL_KEY = "zh-dg-cols";
   let colCount = 0;
 
+  function clampCols(n) {
+    const v = Math.round(Number(n));
+    if (!Number.isFinite(v)) return null;
+    return Math.min(COL_MAX, Math.max(COL_MIN, v));
+  }
+
+  function getPreferredCols() {
+    try {
+      const v = clampCols(localStorage.getItem(COL_KEY));
+      if (v != null) return v;
+    } catch (_) {}
+    return null;
+  }
+
+  function setPreferredCols(n) {
+    const v = clampCols(n);
+    if (v == null) return null;
+    try {
+      localStorage.setItem(COL_KEY, String(v));
+    } catch (_) {}
+    return v;
+  }
+
   function calcColCount() {
+    const preferred = getPreferredCols();
+    if (preferred != null) return preferred;
     const grid = document.getElementById("zh-dg-grid");
     const w = grid?.clientWidth || 0;
-    if (w < 40) return Math.max(1, colCount || 1);
-    return Math.max(1, Math.floor((w + COL_GAP) / (COL_W + COL_GAP)));
+    if (w < 40) return Math.max(COL_MIN, colCount || COL_MIN);
+    return clampCols(Math.floor((w + COL_GAP) / (COL_W + COL_GAP))) || COL_MIN;
+  }
+
+  function applyColCount(n, announce) {
+    const v = setPreferredCols(n);
+    if (v == null) return;
+    ensureColumns(v);
+    if (announce !== false) setStatus(`列数：${v}（头像悬停滚轮切换 ${COL_MIN}~${COL_MAX}）`);
+  }
+
+  function findHeaderAvatarHit() {
+    const header =
+      document.querySelector(".AppHeader") ||
+      document.querySelector("header[role=banner]") ||
+      document.querySelector("header");
+    if (!header) return null;
+    const img =
+      header.querySelector("img.Avatar") ||
+      header.querySelector(".Avatar img") ||
+      header.querySelector("img[class*='Avatar']");
+    if (!img) return null;
+    return (
+      img.closest("button, a, [role='button'], .AppHeader-profileEntry, .AppHeader-userInfo, .AppHeader-profile") ||
+      img
+    );
+  }
+
+  function bindAvatarColWheel() {
+    const hit = findHeaderAvatarHit();
+    if (!hit) return;
+    if (hit.dataset.zhDgColWheel === "1") return;
+    hit.dataset.zhDgColWheel = "1";
+    hit.title = (hit.title ? hit.title + " · " : "") + `悬停滚轮切换列数 ${COL_MIN}~${COL_MAX}`;
+    hit.addEventListener(
+      "wheel",
+      (ev) => {
+        if (!isHome() || !bootUi._active) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const cur = getPreferredCols() || colCount || calcColCount();
+        // 滚轮向下 → 列数减少（卡片变宽）；向上 → 列数增加
+        const next = clampCols(cur + (ev.deltaY > 0 ? -1 : 1));
+        if (next == null || next === cur) {
+          setStatus(`列数已是 ${cur}（范围 ${COL_MIN}~${COL_MAX}）`);
+          return;
+        }
+        applyColCount(next);
+      },
+      { passive: false }
+    );
   }
 
   function cardElByKey(root, key) {
@@ -3018,6 +3095,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
     hideMessageBadge();
     fixHeaderProfileClick();
     ensureHeaderShortcuts();
+    bindAvatarColWheel();
 
     if (document.getElementById("zh-dg-shell")) {
       document.body.classList.add("zh-dg-v2");
@@ -3819,6 +3897,7 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
       hideMessageBadge();
       fixHeaderProfileClick();
       ensureHeaderShortcuts();
+      bindAvatarColWheel();
     }, 2000);
 
     bootUi._mo = new MutationObserver(() => {
