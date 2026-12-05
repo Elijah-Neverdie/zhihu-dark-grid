@@ -1,6 +1,6 @@
 # 知乎暗色网格油猴脚本
 
-**知乎版本：`3.6.2`** · **Quora 子插件：`1.0.3`** · **共享核心：`1.0.2`**
+**知乎版本：`3.6.3`** · **Quora 子插件：`1.0.3`** · **共享核心：`1.0.2`**
 
 将知乎首页重排为深灰多列瀑布流信息流（类似小红书），支持无限加载、展开全文、评论回复与赞同。
 
@@ -51,6 +51,10 @@ https://raw.githubusercontent.com/Elijah-Neverdie/zhihu-dark-grid/master/quora-d
 - 评论：展开 / 收起、自动加载更多、发评与回复
 - 赞同：赞同 / 取消赞同
 - 侧栏热榜真实数据；隐藏知乎 Logo 与多余快捷入口
+- 专栏 / 问题 / 回答 / 想法页顶部「图片」按钮切换文内图片排版，刷新后保留：
+  - **舒适**（默认）：图片居中，最宽约 720px，且不会放大超过原始尺寸
+  - **全宽**：图片可铺满正文栏（原先的全宽效果）
+  - **并排**：连续几张图排成一组；单独的图仍按舒适宽度
 
 ### Quora 子插件（MVP）
 
@@ -65,6 +69,7 @@ https://raw.githubusercontent.com/Elijah-Neverdie/zhihu-dark-grid/master/quora-d
 
 | 版本 | 说明 |
 |------|------|
+| 3.6.3 | 文章页顶部切换文内图片排版（舒适 / 全宽 / 并排），选择写入 localStorage |
 | Quora 1.0.3 | 快捷键 W 切换 Dark Grid / 原站 UI 对比 |
 | Quora 1.0.2 | GraphQL 拦截 + 全视口滚动泵送；`@inject-into page` 加速首屏填充 |
 | Quora 1.0.1 | 修复 @require 共享库未注入沙箱导致脚本静默退出；加强 Quora DOM 抓取 |
@@ -102,7 +107,7 @@ https://raw.githubusercontent.com/Elijah-Neverdie/zhihu-dark-grid/master/quora-d
 
 ## 说明
 
-- 主要作用于首页推荐流 / 关注流；其它路由保持原站
+- 主要作用于首页推荐流 / 关注流，以及专栏、问题、回答、想法页的暗色阅读；其它路由保持原站
 - Quora 子插件主要作用于 `/` 与 `/feed`；其它路由保持原站
 - 脚本注入页面主世界以携带登录 Cookie 拉取信息流
 - 知乎 / Quora DOM 常变，若布局或评论接口异常可反馈
