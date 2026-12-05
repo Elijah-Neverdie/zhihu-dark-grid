@@ -377,17 +377,21 @@ html.zh-dg-boot-home,html.zh-dg-boot-home body,html.zh-dg-art,html.zh-dg-art bod
   function articleImageLayoutCss() {
     const roots = [".Post-RichTextContainer", ".RichContent-inner", ".QuestionRichText", ".PinItem .RichText"];
     const modes = ["comfort", "gallery"];
-    const imgTails = [
+    // :where() 不增加优先级。排除链接卡片、评论、公式，避免行内小图和缩略图被当成正文大图。
+    const chromeSkip =
+      ":not(:where(.LinkCard, .RichText-LinkCard, .Comments-container, .CommentList, .CommentItem, .CommentContent, .Popover, .Modal-wrapper, .Avatar, .ztext-math, .Formula, [data-eeimg='1'], [data-draft-type='link-card']) *)";
+    const notFormula = ":not(.ztext-math):not(.Formula-image):not([eeimg])";
+    const flowImgTails = [
       "img.origin_image",
       "img.content_image",
       "img.zh-lightbox-thumb",
       "img.ztext-gif",
-      "figure img:not(.ztext-math):not(.Formula-image):not([eeimg])",
-      "img[data-rawwidth]:not(.ztext-math):not(.Formula-image):not([eeimg])",
-      "img[data-original]:not(.ztext-math):not(.Formula-image):not([eeimg])",
-      "img[data-actualsrc]:not(.ztext-math):not(.Formula-image):not([eeimg])",
-      "img[data-original-src]:not(.ztext-math):not(.Formula-image):not([eeimg])",
-    ];
+      "img[data-rawwidth]",
+      "img[data-original]",
+      "img[data-actualsrc]",
+      "img[data-original-src]",
+    ].map((tail) => tail + chromeSkip + notFormula);
+    const blockImgTails = ["figure img" + chromeSkip + notFormula];
     const sel = (modeList, tails) => {
       const parts = [];
       for (const mode of modeList) {
@@ -407,7 +411,7 @@ html.zh-dg-boot-home,html.zh-dg-boot-home body,html.zh-dg-art,html.zh-dg-art bod
       }
       return parts.join(",\n");
     };
-    const figureTail = "figure:has(> img, > a > img, > picture > img)";
+    const figureTail = "figure:has(> img, > a > img, > picture > img)" + chromeSkip;
     const groupBoxSel = () => {
       const parts = [];
       const boxes = ["> figure", "> p", "> a", "> img", "> div", "> picture"];
@@ -446,9 +450,16 @@ ${sel(modes, [figureTail])}{
   display:block!important;width:fit-content!important;max-width:min(100%,${IMG_LAYOUT_COMFORT}px)!important;
   height:auto!important;margin-left:auto!important;margin-right:auto!important;text-align:center
 }
-${sel(modes, imgTails)}{
+${sel(modes, flowImgTails)}{
+  width:auto!important;max-width:min(100%,${IMG_LAYOUT_COMFORT}px)!important;
+  height:auto!important;object-fit:contain
+}
+${sel(modes, blockImgTails)}{
   display:block!important;width:auto!important;max-width:min(100%,${IMG_LAYOUT_COMFORT}px)!important;
   height:auto!important;margin-left:auto!important;margin-right:auto!important;object-fit:contain
+}
+${roots.map((root) => modes.map((mode) => `html.zh-dg-art[data-zh-img-layout="${mode}"] ${root} .zh-dg-img-row > .zh-dg-img-gap`).join(",\n")).join(",\n")}{
+  display:none!important;margin:0!important;padding:0!important;height:0!important
 }
 ${clusterSel}{
   display:flex!important;flex-wrap:wrap;justify-content:center;align-items:flex-start;
@@ -4710,12 +4721,14 @@ ${articleImageLayoutCss()}`;
         let k = i;
         while (k < nodes.length && isSkippableGap(nodes[k])) k += 1;
         if (k !== i && isRunBlock(nodes[k])) {
+          for (let g = i; g < k; g++) run.push(nodes[g]);
           i = k;
           continue;
         }
         break;
       }
-      if (run.length >= 2) runs.push(run);
+      const blocks = run.filter((node) => node.nodeType === 1 && isRunBlock(node));
+      if (blocks.length >= 2) runs.push(run);
     }
     return runs;
   }
@@ -4729,8 +4742,9 @@ ${articleImageLayoutCss()}`;
     return out;
   }
 
-  function rowMatches(row, blocks) {
-    const kids = [...row.children].filter((el) => !isSkippableGap(el));
+  function rowMatches(row, seq) {
+    const blocks = seq.filter((node) => node.nodeType === 1 && isRunBlock(node));
+    const kids = [...row.children].filter((el) => isRunBlock(el));
     if (kids.length !== blocks.length) return false;
     return kids.every((el, idx) => el === blocks[idx]);
   }
@@ -4738,23 +4752,38 @@ ${articleImageLayoutCss()}`;
   function unwrapRow(row) {
     const parent = row.parentNode;
     if (!parent) return;
-    while (row.firstChild) parent.insertBefore(row.firstChild, row);
+    while (row.firstChild) {
+      const child = row.firstChild;
+      if (child.nodeType === 1 && child.classList.contains("zh-dg-img-gap")) {
+        child.classList.remove("zh-dg-img-gap");
+        clearSized(child);
+      }
+      parent.insertBefore(child, row);
+    }
     row.remove();
   }
 
   function groupImageRuns(root) {
     const runs = imageRuns(flatContentNodes(root));
     const rows = [...root.querySelectorAll(":scope > [data-zh-dg-row]")];
-    const same = rows.length === runs.length && runs.every((blocks, i) => rowMatches(rows[i], blocks));
+    const same = rows.length === runs.length && runs.every((seq, i) => rowMatches(rows[i], seq));
     if (same) return;
     rows.forEach(unwrapRow);
-    imageRuns([...root.childNodes]).forEach((blocks) => {
-      if (!blocks[0] || !blocks[0].parentNode) return;
+    imageRuns([...root.childNodes]).forEach((seq) => {
+      const first = seq.find((node) => node.parentNode);
+      if (!first) return;
       const row = document.createElement("div");
       row.className = "zh-dg-img-row";
       row.setAttribute("data-zh-dg-row", "1");
-      blocks[0].parentNode.insertBefore(row, blocks[0]);
-      blocks.forEach((block) => row.appendChild(block));
+      first.parentNode.insertBefore(row, first);
+      seq.forEach((node) => {
+        if (node.nodeType === 1 && isSkippableGap(node)) {
+          node.classList.add("zh-dg-img-gap");
+          node.style.setProperty("display", "none", "important");
+          node.setAttribute("data-zh-dg-sized", "1");
+        }
+        row.appendChild(node);
+      });
     });
   }
 
@@ -4815,10 +4844,15 @@ ${articleImageLayoutCss()}`;
     img.style.setProperty("width", "auto", "important");
     img.style.setProperty("height", "auto", "important");
     img.style.setProperty("max-width", "min(100%, " + px + "px)", "important");
-    img.style.setProperty("margin-left", "auto", "important");
-    img.style.setProperty("margin-right", "auto", "important");
-    if (blocky) img.style.setProperty("display", "block", "important");
-    else img.style.removeProperty("display");
+    if (blocky || grouped) {
+      img.style.setProperty("display", "block", "important");
+      img.style.setProperty("margin-left", "auto", "important");
+      img.style.setProperty("margin-right", "auto", "important");
+    } else {
+      img.style.removeProperty("display");
+      img.style.removeProperty("margin-left");
+      img.style.removeProperty("margin-right");
+    }
     img.setAttribute("data-zh-dg-sized", "1");
     const rowCell = inRow && fig && fig.parentElement && fig.parentElement.hasAttribute("data-zh-dg-row");
     if (fig && (rowCell || !grouped)) {
