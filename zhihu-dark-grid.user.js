@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.3
-// @description  去顶栏九宫格工具栏；文章页暗色全宽；文内图片排版切换；藏图记忆；启动无闪
+// @version      3.6.4
+// @description  去顶栏九宫格工具栏；文章页暗色全宽；文内图片环绕 / 左图右文；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
 // @supportURL   https://github.com/Elijah-Neverdie/zhihu-dark-grid/issues
@@ -57,22 +57,36 @@
   // document-start：首页盖一层无文字骨架屏，直到信息流首批卡片渲染完成；文章页直接套原站暗色主题
   const ART_CLASS = "zh-dg-art";
   const BOOT_ID = "zh-dg-boot";
-  // 文章 / 回答 / 想法页正文图片排版。舒适为默认：限宽、居中、不把小图拉过原始尺寸。
+  // 文章 / 回答 / 想法页正文图片排版。默认适宽环绕：文字绕图，宽度有上限且不放大。
   const IMG_LAYOUT_KEY = "zh-dg-img-layout";
-  const IMG_LAYOUT_COMFORT = 720;
-  const IMG_LAYOUT_CLUSTER = 520;
+  const IMG_LAYOUT_FIT = 720;
   const IMG_LAYOUT_MODES = [
-    { id: "comfort", label: "舒适", title: "居中限宽（最宽 720px），不超过图片原始尺寸" },
-    { id: "full", label: "全宽", title: "图片可铺满正文栏，与现在的全宽阅读一致" },
-    { id: "gallery", label: "并排", title: "连续图片并排成组；单独的图仍按舒适宽度" },
+    { id: "wrap", label: "原大环绕", title: "按原始尺寸浮在左侧，文字绕图，并在图片下方继续" },
+    { id: "fit", label: "适宽环绕", title: "限制在约 720px 且不超过原始尺寸，文字绕图并在下方继续" },
+    { id: "aside", label: "左图右文", title: "图片按原始尺寸在左，后续正文从右侧开始，不回到图片下方" },
   ];
 
+  function normalizeImgLayout(v) {
+    if (v === "wrap" || v === "fit" || v === "aside") return v;
+    if (v === "full") return "wrap";
+    if (v === "comfort" || v === "gallery") return "fit";
+    return "fit";
+  }
+
   function storedImgLayout() {
+    let raw = "";
     try {
-      const v = localStorage.getItem(IMG_LAYOUT_KEY);
-      if (v === "comfort" || v === "full" || v === "gallery") return v;
-    } catch (_) {}
-    return "comfort";
+      raw = localStorage.getItem(IMG_LAYOUT_KEY) || "";
+    } catch (_) {
+      return "fit";
+    }
+    const id = normalizeImgLayout(raw);
+    if (raw && raw !== id) {
+      try {
+        localStorage.setItem(IMG_LAYOUT_KEY, id);
+      } catch (_) {}
+    }
+    return id;
   }
 
   function bootColsGuess() {
@@ -376,58 +390,29 @@ html.zh-dg-boot-home,html.zh-dg-boot-home body,html.zh-dg-art,html.zh-dg-art bod
 
   function articleImageLayoutCss() {
     const roots = [".Post-RichTextContainer", ".RichContent-inner", ".QuestionRichText", ".PinItem .RichText"];
-    const modes = ["comfort", "gallery"];
-    // :where() 不增加优先级。排除链接卡片、评论、公式，避免行内小图和缩略图被当成正文大图。
+    const rich = [".Post-RichText", ".RichContent-inner .RichText", ".QuestionRichText .RichText", ".PinItem .RichText"];
+    const wrapModes = ["wrap", "fit"];
     const chromeSkip =
       ":not(:where(.LinkCard, .RichText-LinkCard, .Comments-container, .CommentList, .CommentItem, .CommentContent, .Popover, .Modal-wrapper, .Avatar, .ztext-math, .Formula, [data-eeimg='1'], [data-draft-type='link-card']) *)";
     const notFormula = ":not(.ztext-math):not(.Formula-image):not([eeimg])";
-    const flowImgTails = [
-      "img.origin_image",
-      "img.content_image",
-      "img.zh-lightbox-thumb",
-      "img.ztext-gif",
-      "img[data-rawwidth]",
-      "img[data-original]",
-      "img[data-actualsrc]",
-      "img[data-original-src]",
-    ].map((tail) => tail + chromeSkip + notFormula);
-    const blockImgTails = ["figure img" + chromeSkip + notFormula];
-    const sel = (modeList, tails) => {
+    const figureTail = "figure:has(> img, > a > img, > picture > img)" + chromeSkip;
+    const imgTail = "figure img" + chromeSkip + notFormula;
+    const sel = (modeList, tail) => {
       const parts = [];
       for (const mode of modeList) {
-        for (const root of roots) {
-          for (const tail of tails) parts.push(`html.zh-dg-art[data-zh-img-layout="${mode}"] ${root} ${tail}`);
-        }
+        for (const root of roots) parts.push(`html.zh-dg-art[data-zh-img-layout="${mode}"] ${root} ${tail}`);
       }
       return parts.join(",\n");
     };
-    const groupSel = (tails) => {
+    const richSel = (modeList) => {
       const parts = [];
-      for (const root of roots) {
-        for (const tail of tails) {
-          parts.push(`html.zh-dg-art[data-zh-img-layout="gallery"] ${root} .zh-dg-img-row ${tail}`);
-          parts.push(`html.zh-dg-art[data-zh-img-layout="gallery"] ${root} .zh-dg-img-cluster ${tail}`);
-        }
+      for (const mode of modeList) {
+        for (const root of rich) parts.push(`html.zh-dg-art[data-zh-img-layout="${mode}"] ${root}`);
       }
       return parts.join(",\n");
     };
-    const figureTail = "figure:has(> img, > a > img, > picture > img)" + chromeSkip;
-    const groupBoxSel = () => {
-      const parts = [];
-      const boxes = ["> figure", "> p", "> a", "> img", "> div", "> picture"];
-      for (const root of roots) {
-        for (const box of boxes) {
-          parts.push(`html.zh-dg-art[data-zh-img-layout="gallery"] ${root} .zh-dg-img-row ${box}`);
-          parts.push(`html.zh-dg-art[data-zh-img-layout="gallery"] ${root} .zh-dg-img-cluster ${box}`);
-        }
-      }
-      return parts.join(",\n");
-    };
-    const clusterSel = roots
-      .map((root) => `html.zh-dg-art[data-zh-img-layout="gallery"] ${root} .zh-dg-img-row, html.zh-dg-art[data-zh-img-layout="gallery"] ${root} .zh-dg-img-cluster`)
-      .join(",\n");
     return `
-/* 文内图片排版：舒适 / 全宽 / 并排。全宽沿用上面的 max-width:100% 规则。 */
+/* 文内图片：原大环绕 / 适宽环绕 / 左图右文 */
 #zh-dg-img-layout-spacer{height:52px;width:100%;pointer-events:none}
 #zh-dg-img-layout{
   position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:40;
@@ -446,33 +431,47 @@ html.zh-dg-boot-home,html.zh-dg-boot-home body,html.zh-dg-art,html.zh-dg-art bod
 #zh-dg-img-layout button:hover{background:rgba(255,255,255,.06);color:#fff}
 #zh-dg-img-layout button.is-on{background:#5a4132;color:#ecd9c8}
 #zh-dg-img-layout button:focus-visible{outline:2px solid #c2a58b;outline-offset:1px}
-${sel(modes, [figureTail])}{
-  display:block!important;width:fit-content!important;max-width:min(100%,${IMG_LAYOUT_COMFORT}px)!important;
-  height:auto!important;margin-left:auto!important;margin-right:auto!important;text-align:center
+${richSel(wrapModes)}{display:flow-root!important}
+${sel(wrapModes, "p")},
+${sel(wrapModes, "li")},
+${sel(wrapModes, "blockquote")}{overflow:visible!important}
+${sel(["wrap"], figureTail)}{
+  float:left!important;clear:left!important;display:block!important;width:fit-content!important;
+  max-width:100%!important;height:auto!important;margin:0.2em 1.15em 0.65em 0!important;
+  shape-outside:margin-box
 }
-${sel(modes, flowImgTails)}{
-  width:auto!important;max-width:min(100%,${IMG_LAYOUT_COMFORT}px)!important;
+${sel(["fit"], figureTail)}{
+  float:left!important;clear:left!important;display:block!important;width:fit-content!important;
+  max-width:min(100%,${IMG_LAYOUT_FIT}px)!important;height:auto!important;
+  margin:0.2em 1.15em 0.65em 0!important;shape-outside:margin-box
+}
+${sel(["wrap"], imgTail)}{
+  display:block!important;width:auto!important;max-width:100%!important;height:auto!important;object-fit:contain
+}
+${sel(["fit"], imgTail)}{
+  display:block!important;width:auto!important;max-width:min(100%,${IMG_LAYOUT_FIT}px)!important;
   height:auto!important;object-fit:contain
 }
-${sel(modes, blockImgTails)}{
-  display:block!important;width:auto!important;max-width:min(100%,${IMG_LAYOUT_COMFORT}px)!important;
-  height:auto!important;margin-left:auto!important;margin-right:auto!important;object-fit:contain
+html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside{
+  display:flex;align-items:flex-start;gap:18px 22px;clear:both;width:100%;
+  margin:0.35em 0 1.05em;box-sizing:border-box
 }
-${roots.map((root) => modes.map((mode) => `html.zh-dg-art[data-zh-img-layout="${mode}"] ${root} .zh-dg-img-row > .zh-dg-img-gap`).join(",\n")).join(",\n")}{
-  display:none!important;margin:0!important;padding:0!important;height:0!important
+html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside-media{
+  flex:0 1 auto;width:max-content;min-width:0;
+  max-width:min(70%,calc(100% - 260px))
 }
-${clusterSel}{
-  display:flex!important;flex-wrap:wrap;justify-content:center;align-items:flex-start;
-  gap:12px 14px;box-sizing:border-box;width:100%!important;max-width:min(100%,1100px)!important;
-  margin:16px auto!important;padding:10px;border-radius:12px;background:rgba(255,255,255,.03)
+html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside-media img{
+  display:block!important;width:auto!important;max-width:100%!important;min-width:0!important;
+  height:auto!important;float:none!important;margin:0!important;object-fit:contain
 }
-${groupBoxSel()}{
-  flex:0 1 auto!important;width:fit-content!important;max-width:min(100%,${IMG_LAYOUT_CLUSTER}px)!important;
-  margin:0!important;box-sizing:border-box!important
+html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside-body{
+  flex:1 1 260px;min-width:220px;box-sizing:border-box
 }
-${groupSel(["img", "img.origin_image", "img.content_image", "figure img", "img.zh-lightbox-thumb", "img.ztext-gif"])}{
-  display:block!important;width:auto!important;max-width:100%!important;height:auto!important;
-  max-height:70vh!important;margin:0 auto!important;object-fit:contain;border-radius:8px;background:#161616
+html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside-body > :first-child{margin-top:0!important}
+@media(max-width:720px){
+  html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside{flex-direction:column}
+  html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside-media,
+  html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside-body{max-width:100%;min-width:0;width:100%}
 }
 `;
   }
@@ -4649,7 +4648,7 @@ ${articleImageLayoutCss()}`;
 
   function clearSized(el) {
     if (!el || el.nodeType !== 1) return;
-    ["display", "width", "height", "max-width", "margin-left", "margin-right", "margin", "flex"].forEach((prop) => {
+    ["display", "width", "height", "max-width", "max-height", "margin", "margin-left", "margin-right", "float", "clear", "shape-outside", "flex"].forEach((prop) => {
       el.style.removeProperty(prop);
     });
     el.removeAttribute("data-zh-dg-sized");
@@ -4662,161 +4661,114 @@ ${articleImageLayoutCss()}`;
   }
 
   function isImageBlock(node) {
-    if (!node || node.nodeType !== 1 || node.hasAttribute("data-zh-dg-row")) return false;
+    if (!node || node.nodeType !== 1) return false;
+    if (node.hasAttribute("data-zh-dg-aside")) return false;
+    if (node.classList.contains("zh-dg-aside-media") || node.classList.contains("zh-dg-aside-body")) return false;
     if (!hasContentImage(node)) return false;
-    if (node.matches("figure, img")) return node.matches("img") ? isContentImage(node) : true;
+    if (node.matches("img")) return isContentImage(node);
+    if (node.matches("figure")) return true;
     const clone = node.cloneNode(true);
     clone.querySelectorAll("img, br, figcaption, noscript, picture, source, svg").forEach((n) => n.remove());
     return !String(clone.textContent || "").replace(/\s+/g, "");
   }
 
-  function isSkippableGap(node) {
-    if (!node) return false;
-    if (node.nodeType === 3) return !String(node.textContent || "").trim();
-    if (node.nodeType !== 1) return true;
-    if (node.matches("br")) return true;
-    if (node.matches("p, div") && !node.hasAttribute("data-zh-dg-row")) {
-      if (node.querySelector("img, video, iframe, picture, figure")) return false;
-      return !String(node.textContent || "").trim();
-    }
-    return false;
+  function unwrapAside(el) {
+    const parent = el.parentNode;
+    if (!parent) return;
+    const media = el.querySelector(":scope > .zh-dg-aside-media");
+    const body = el.querySelector(":scope > .zh-dg-aside-body");
+    const frag = document.createDocumentFragment();
+    if (media) while (media.firstChild) frag.appendChild(media.firstChild);
+    if (body) while (body.firstChild) frag.appendChild(body.firstChild);
+    parent.insertBefore(frag, el);
+    el.remove();
   }
 
-  function directContentImages(node) {
-    if (!node || node.nodeType !== 1) return [];
-    if (node.matches("img")) return isContentImage(node) ? [node] : [];
-    return [...node.children].flatMap((child) => {
-      if (child.matches("img")) return isContentImage(child) ? [child] : [];
-      if (child.matches("a, picture")) {
-        const inner = child.querySelector("img");
-        return inner && isContentImage(inner) ? [inner] : [];
-      }
-      if (child.matches("figure, div, p")) return directContentImages(child);
-      return [];
-    });
+  function clearAsideMarks(scope) {
+    const root = scope || document;
+    [...root.querySelectorAll("[data-zh-dg-aside]")].reverse().forEach(unwrapAside);
   }
 
-  // 一张图的块可以跟相邻图块并成一行；一块里已经有多张图时，自己排成一组，不并进前后的行。
-  function isRunBlock(node) {
-    return !!(node && node.nodeType === 1 && isImageBlock(node) && directContentImages(node).length === 1);
-  }
-
-  function imageRuns(nodes) {
-    const runs = [];
-    let i = 0;
-    while (i < nodes.length) {
-      const node = nodes[i];
-      if (!isRunBlock(node)) {
-        i += 1;
-        continue;
-      }
-      const run = [node];
-      i += 1;
-      while (i < nodes.length) {
-        if (isRunBlock(nodes[i])) {
-          run.push(nodes[i]);
-          i += 1;
-          continue;
-        }
-        let k = i;
-        while (k < nodes.length && isSkippableGap(nodes[k])) k += 1;
-        if (k !== i && isRunBlock(nodes[k])) {
-          for (let g = i; g < k; g++) run.push(nodes[g]);
-          i = k;
-          continue;
-        }
-        break;
-      }
-      const blocks = run.filter((node) => node.nodeType === 1 && isRunBlock(node));
-      if (blocks.length >= 2) runs.push(run);
-    }
-    return runs;
-  }
-
-  function flatContentNodes(root) {
+  function flattenAsides(root) {
     const out = [];
     root.childNodes.forEach((node) => {
-      if (node.nodeType === 1 && node.hasAttribute("data-zh-dg-row")) node.childNodes.forEach((child) => out.push(child));
-      else out.push(node);
+      if (node.nodeType === 1 && node.hasAttribute("data-zh-dg-aside")) {
+        const media = node.querySelector(":scope > .zh-dg-aside-media");
+        const body = node.querySelector(":scope > .zh-dg-aside-body");
+        if (media) media.childNodes.forEach((child) => out.push(child));
+        if (body) body.childNodes.forEach((child) => out.push(child));
+      } else out.push(node);
     });
     return out;
   }
 
-  function rowMatches(row, seq) {
-    const blocks = seq.filter((node) => node.nodeType === 1 && isRunBlock(node));
-    const kids = [...row.children].filter((el) => isRunBlock(el));
-    if (kids.length !== blocks.length) return false;
-    return kids.every((el, idx) => el === blocks[idx]);
-  }
-
-  function unwrapRow(row) {
-    const parent = row.parentNode;
-    if (!parent) return;
-    while (row.firstChild) {
-      const child = row.firstChild;
-      if (child.nodeType === 1 && child.classList.contains("zh-dg-img-gap")) {
-        child.classList.remove("zh-dg-img-gap");
-        clearSized(child);
+  function asideSectionsFrom(nodes) {
+    const sections = [];
+    let i = 0;
+    while (i < nodes.length) {
+      const node = nodes[i];
+      if (!(node.nodeType === 1 && isImageBlock(node))) {
+        i += 1;
+        continue;
       }
-      parent.insertBefore(child, row);
+      const media = node;
+      const body = [];
+      i += 1;
+      while (i < nodes.length && !(nodes[i].nodeType === 1 && isImageBlock(nodes[i]))) {
+        body.push(nodes[i]);
+        i += 1;
+      }
+      sections.push({ media, body });
     }
-    row.remove();
+    return sections;
   }
 
-  function groupImageRuns(root) {
-    const runs = imageRuns(flatContentNodes(root));
-    const rows = [...root.querySelectorAll(":scope > [data-zh-dg-row]")];
-    const same = rows.length === runs.length && runs.every((seq, i) => rowMatches(rows[i], seq));
+  function asideMatches(el, section) {
+    const media = el.querySelector(":scope > .zh-dg-aside-media");
+    const body = el.querySelector(":scope > .zh-dg-aside-body");
+    const mediaNode = media && [...media.childNodes].find((n) => n.nodeType === 1);
+    const bodyNodes = body ? [...body.childNodes] : [];
+    if (mediaNode !== section.media || bodyNodes.length !== section.body.length) return false;
+    return bodyNodes.every((node, idx) => node === section.body[idx]);
+  }
+
+  function layoutAside(root) {
+    const sections = asideSectionsFrom(flattenAsides(root));
+    const existing = [...root.querySelectorAll(":scope > [data-zh-dg-aside]")];
+    const same = existing.length === sections.length && sections.every((section, idx) => asideMatches(existing[idx], section));
     if (same) return;
-    rows.forEach(unwrapRow);
-    imageRuns([...root.childNodes]).forEach((seq) => {
-      const first = seq.find((node) => node.parentNode);
-      if (!first) return;
-      const row = document.createElement("div");
-      row.className = "zh-dg-img-row";
-      row.setAttribute("data-zh-dg-row", "1");
-      first.parentNode.insertBefore(row, first);
-      seq.forEach((node) => {
-        if (node.nodeType === 1 && isSkippableGap(node)) {
-          node.classList.add("zh-dg-img-gap");
-          node.style.setProperty("display", "none", "important");
-          node.setAttribute("data-zh-dg-sized", "1");
-        }
-        row.appendChild(node);
-      });
+    existing.slice().reverse().forEach(unwrapAside);
+    asideSectionsFrom([...root.childNodes]).forEach((section) => {
+      if (!section.media.parentNode) return;
+      const wrap = document.createElement("div");
+      wrap.className = "zh-dg-aside";
+      wrap.setAttribute("data-zh-dg-aside", "1");
+      const media = document.createElement("div");
+      media.className = "zh-dg-aside-media";
+      const body = document.createElement("div");
+      body.className = "zh-dg-aside-body";
+      section.media.parentNode.insertBefore(wrap, section.media);
+      wrap.append(media, body);
+      media.appendChild(section.media);
+      section.body.forEach((node) => body.appendChild(node));
     });
   }
 
-  function markImageClusters(root) {
-    root.querySelectorAll("p, div, figure, li").forEach((el) => {
-      if (el.hasAttribute("data-zh-dg-row") || el.closest("[data-zh-dg-row]")) {
-        el.classList.remove("zh-dg-img-cluster");
-        return;
+  function layoutAsideTree(root) {
+    layoutAside(root);
+    [...root.children].forEach((child) => {
+      if (child.hasAttribute("data-zh-dg-aside") || isImageBlock(child)) return;
+      if (child.querySelector("figure img, img.origin_image, img.content_image, img.ztext-gif, img.zh-lightbox-thumb")) {
+        layoutAside(child);
       }
-      const direct = [...el.children].filter((child) => {
-        if (child.matches("img")) return isContentImage(child);
-        if (child.matches("a, picture")) {
-          const inner = child.querySelector("img");
-          return !!inner && isContentImage(inner) && !String(child.textContent || "").trim();
-        }
-        return false;
-      });
-      el.classList.toggle("zh-dg-img-cluster", direct.length >= 2 && isImageBlock(el));
     });
   }
 
-  function clearGalleryMarks(scope) {
-    const root = scope || document;
-    [...root.querySelectorAll("[data-zh-dg-row]")].reverse().forEach(unwrapRow);
-    root.querySelectorAll(".zh-dg-img-cluster").forEach((el) => el.classList.remove("zh-dg-img-cluster"));
-  }
-
-  function layoutGallery(root) {
-    const scopes = [root, ...root.querySelectorAll("div, blockquote")].filter(
-      (el) => !el.hasAttribute("data-zh-dg-row") && !el.closest("[data-zh-dg-row]")
-    );
-    scopes.reverse().forEach(groupImageRuns);
-    markImageClusters(root);
+  function maxWidthFor(img, mode) {
+    const nat = sourcePixelWidth(img);
+    if (mode === "fit") return "min(100%, " + (nat > 0 ? Math.min(IMG_LAYOUT_FIT, nat) : IMG_LAYOUT_FIT) + "px)";
+    if (nat > 0) return "min(100%, " + nat + "px)";
+    return "100%";
   }
 
   function styleContentImage(img, mode) {
@@ -4824,64 +4776,28 @@ ${articleImageLayoutCss()}`;
       if (img && img.hasAttribute && img.hasAttribute("data-zh-dg-sized")) clearSized(img);
       return;
     }
-    const frame = img.parentElement && img.parentElement.matches("a, picture") ? img.parentElement : null;
-    const fig = img.closest("figure");
-    if (mode === "full") {
-      clearSized(img);
-      if (frame) clearSized(frame);
-      if (fig) clearSized(fig);
-      return;
-    }
-    const inRow = !!img.closest("[data-zh-dg-row]");
-    const grouped = inRow || !!img.closest(".zh-dg-img-cluster");
-    const cap = mode === "gallery" && grouped ? IMG_LAYOUT_CLUSTER : IMG_LAYOUT_COMFORT;
-    const nat = sourcePixelWidth(img);
-    const px = nat > 0 ? Math.min(cap, nat) : cap;
-    const blocky =
-      !!fig ||
-      isImageBlock(img.parentElement) ||
-      (frame && isImageBlock(frame.parentElement || frame));
+    const maxW = maxWidthFor(img, mode);
+    const inMedia = !!img.closest(".zh-dg-aside-media");
+    const host = img.closest("figure") || (img.parentElement && isImageBlock(img.parentElement) ? img.parentElement : null);
+    if (host && host.hasAttribute("data-zh-dg-sized")) clearSized(host);
     img.style.setProperty("width", "auto", "important");
     img.style.setProperty("height", "auto", "important");
-    img.style.setProperty("max-width", "min(100%, " + px + "px)", "important");
-    if (blocky || grouped) {
-      img.style.setProperty("display", "block", "important");
-      img.style.setProperty("margin-left", "auto", "important");
-      img.style.setProperty("margin-right", "auto", "important");
-    } else {
-      img.style.removeProperty("display");
-      img.style.removeProperty("margin-left");
-      img.style.removeProperty("margin-right");
-    }
+    img.style.setProperty("max-width", inMedia ? "100%" : maxW, "important");
+    img.style.setProperty("float", "none", "important");
+    img.style.setProperty("clear", "none", "important");
+    if (inMedia || ((mode === "wrap" || mode === "fit") && host)) img.style.setProperty("display", "block", "important");
+    else img.style.removeProperty("display");
     img.setAttribute("data-zh-dg-sized", "1");
-    const rowCell = inRow && fig && fig.parentElement && fig.parentElement.hasAttribute("data-zh-dg-row");
-    if (fig && (rowCell || !grouped)) {
-      fig.style.setProperty("width", "fit-content", "important");
-      fig.style.setProperty("max-width", "min(100%, " + px + "px)", "important");
-      fig.style.setProperty("margin-left", rowCell ? "0" : "auto", "important");
-      fig.style.setProperty("margin-right", rowCell ? "0" : "auto", "important");
-      if (rowCell) fig.style.setProperty("flex", "0 1 auto", "important");
-      else fig.style.setProperty("display", "block", "important");
-      fig.setAttribute("data-zh-dg-sized", "1");
-    } else if (fig && fig.classList.contains("zh-dg-img-cluster")) {
-      fig.style.setProperty("display", "flex", "important");
-      fig.style.setProperty("width", "100%", "important");
-      fig.style.setProperty("max-width", "min(100%, 1100px)", "important");
-      fig.style.setProperty("margin-left", "auto", "important");
-      fig.style.setProperty("margin-right", "auto", "important");
-      fig.setAttribute("data-zh-dg-sized", "1");
-    } else if (fig && fig.hasAttribute("data-zh-dg-sized")) {
-      clearSized(fig);
-    }
-    if (frame && !grouped) {
-      frame.style.setProperty("display", "block", "important");
-      frame.style.setProperty("width", "fit-content", "important");
-      frame.style.setProperty("max-width", "100%", "important");
-      frame.style.setProperty("margin-left", "auto", "important");
-      frame.style.setProperty("margin-right", "auto", "important");
-      frame.setAttribute("data-zh-dg-sized", "1");
-    } else if (frame && frame.hasAttribute("data-zh-dg-sized")) {
-      clearSized(frame);
+    if ((mode === "wrap" || mode === "fit") && host && !inMedia) {
+      host.style.setProperty("float", "left", "important");
+      host.style.setProperty("clear", "left", "important");
+      host.style.setProperty("display", "block", "important");
+      host.style.setProperty("width", "fit-content", "important");
+      host.style.setProperty("max-width", maxW, "important");
+      host.style.setProperty("height", "auto", "important");
+      host.style.setProperty("margin", "0.2em 1.15em 0.65em 0", "important");
+      host.style.setProperty("shape-outside", "margin-box", "important");
+      host.setAttribute("data-zh-dg-sized", "1");
     }
   }
 
@@ -4913,10 +4829,9 @@ ${articleImageLayoutCss()}`;
       const mode = storedImgLayout();
       document.documentElement.setAttribute("data-zh-img-layout", mode);
       articleRichRoots().forEach((root) => {
-        if (mode === "gallery") layoutGallery(root);
-        else clearGalleryMarks(root);
-        if (mode === "full") root.querySelectorAll("[data-zh-dg-sized]").forEach(clearSized);
-        else root.querySelectorAll("img").forEach((img) => styleContentImage(img, mode));
+        if (mode === "aside") layoutAsideTree(root);
+        else clearAsideMarks(root);
+        root.querySelectorAll("img").forEach((img) => styleContentImage(img, mode));
       });
     } finally {
       layoutArticleImages._lock = false;
@@ -5007,7 +4922,7 @@ ${articleImageLayoutCss()}`;
   }
 
   function setImgLayout(mode) {
-    const id = mode === "full" || mode === "gallery" ? mode : "comfort";
+    const id = normalizeImgLayout(mode);
     try {
       localStorage.setItem(IMG_LAYOUT_KEY, id);
     } catch (_) {}
@@ -5058,7 +4973,7 @@ ${articleImageLayoutCss()}`;
     }
     root.removeAttribute("data-zh-img-layout");
     stopArticleImageWatch();
-    clearGalleryMarks(document);
+    clearAsideMarks(document);
     document.querySelectorAll("[data-zh-dg-sized]").forEach(clearSized);
     removeImgLayoutControl();
     document.body?.classList.remove("zh-dg-article");
