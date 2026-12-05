@@ -4639,18 +4639,33 @@ ${articleImageLayoutCss()}`;
     return !String(value || "").replace(/[\s\u00a0\u200b\u200c\u200d\u2060\ufeff\u180e\u2028\u2029\u202f\u205f\u3000\u3164]+/g, "");
   }
 
+  // 只跳过看不见的分隔。注释一律跳过；hr、svg、embed 和普通图片不算空行。
+  function isWhitespaceElement(el) {
+    if (/^(HR|IMG|SVG|VIDEO|IFRAME|AUDIO|CANVAS|EMBED|OBJECT|PICTURE|TABLE|MATH|INPUT)$/.test(el.tagName)) return false;
+    for (const child of el.childNodes) {
+      if (child.nodeType === 8) continue;
+      if (child.nodeType === 3) {
+        if (!isBlankText(child.textContent)) return false;
+        continue;
+      }
+      if (child.nodeType !== 1) continue;
+      if (child.matches("br, wbr")) continue;
+      if (!isWhitespaceElement(child)) return false;
+    }
+    return true;
+  }
+
   // 两张配图之间的空行、空标签、<br> 不应当被当成“后面是文字”。
   function isSkippableGap(node) {
     if (!node) return false;
-    if (node.nodeType === 3 || node.nodeType === 8) return isBlankText(node.textContent);
+    if (node.nodeType === 8) return true;
+    if (node.nodeType === 3) return isBlankText(node.textContent);
     if (node.nodeType !== 1) return true;
     if (node.matches("br, wbr")) return true;
     if (node.hasAttribute("data-zh-dg-pair") || node.classList.contains("zh-dg-img-pair-cell")) return false;
     if (inArticleChrome(node)) return false;
     if (isLayoutFigure(node)) return false;
-    if ([...node.querySelectorAll("img")].some(isContentImage)) return false;
-    if (node.querySelector("video, iframe, audio, canvas")) return false;
-    return isBlankText(node.textContent);
+    return isWhitespaceElement(node);
   }
 
   function nextAfter(nodes, index) {
