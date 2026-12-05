@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.5
-// @description  去顶栏九宫格工具栏；文章页暗色全宽；文内图片原大环绕，宽图自动缩或并排；藏图记忆；启动无闪
+// @version      3.6.6
+// @description  去顶栏九宫格工具栏；文章页暗色全宽；文内图片原大环绕，空行隔开的宽图仍并排；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
 // @supportURL   https://github.com/Elijah-Neverdie/zhihu-dark-grid/issues
@@ -4634,16 +4634,41 @@ ${articleImageLayoutCss()}`;
     return { w: sourcePixelWidth(img), h: sourcePixelSize(img, "h") };
   }
 
+  // 空格、换行、不间断空格、零宽字符都不算正文。
+  function isBlankText(value) {
+    return !String(value || "").replace(/[\s\u00a0\u200b\u200c\u200d\u2060\ufeff\u180e\u2028\u2029\u202f\u205f\u3000\u3164]+/g, "");
+  }
+
+  // 只跳过看不见的分隔。注释一律跳过；hr、svg、embed 和普通图片不算空行。
+  // SVG / MathML 在 HTML 里的 tagName 是小写，不能只用大写名单。
+  function isWhitespaceElement(el) {
+    const ns = el.namespaceURI || "";
+    if (ns === "http://www.w3.org/2000/svg" || ns === "http://www.w3.org/1998/Math/MathML") return false;
+    if (/^(hr|img|video|iframe|audio|canvas|embed|object|picture|table|input)$/.test((el.localName || "").toLowerCase())) return false;
+    for (const child of el.childNodes) {
+      if (child.nodeType === 8) continue;
+      if (child.nodeType === 3) {
+        if (!isBlankText(child.textContent)) return false;
+        continue;
+      }
+      if (child.nodeType !== 1) continue;
+      if (child.matches("br, wbr")) continue;
+      if (!isWhitespaceElement(child)) return false;
+    }
+    return true;
+  }
+
+  // 两张配图之间的空行、空标签、<br> 不应当被当成“后面是文字”。
   function isSkippableGap(node) {
     if (!node) return false;
-    if (node.nodeType === 3) return !String(node.textContent || "").trim();
+    if (node.nodeType === 8) return true;
+    if (node.nodeType === 3) return isBlankText(node.textContent);
     if (node.nodeType !== 1) return true;
-    if (node.matches("br")) return true;
-    if (node.matches("p, div") && !node.hasAttribute("data-zh-dg-pair")) {
-      if (node.querySelector("img, video, iframe, picture, figure")) return false;
-      return !String(node.textContent || "").trim();
-    }
-    return false;
+    if (node.matches("br, wbr")) return true;
+    if (node.hasAttribute("data-zh-dg-pair") || node.classList.contains("zh-dg-img-pair-cell")) return false;
+    if (inArticleChrome(node)) return false;
+    if (isLayoutFigure(node)) return false;
+    return isWhitespaceElement(node);
   }
 
   function nextAfter(nodes, index) {
