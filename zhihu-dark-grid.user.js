@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.2
-// @description  去顶栏九宫格工具栏；文章页暗色全宽；藏图记忆；启动无闪
+// @version      3.6.3
+// @description  去顶栏九宫格工具栏；文章页暗色全宽；文内图片排版切换；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
 // @supportURL   https://github.com/Elijah-Neverdie/zhihu-dark-grid/issues
@@ -57,6 +57,23 @@
   // document-start：首页盖一层无文字骨架屏，直到信息流首批卡片渲染完成；文章页直接套原站暗色主题
   const ART_CLASS = "zh-dg-art";
   const BOOT_ID = "zh-dg-boot";
+  // 文章 / 回答 / 想法页正文图片排版。舒适为默认：限宽、居中、不把小图拉过原始尺寸。
+  const IMG_LAYOUT_KEY = "zh-dg-img-layout";
+  const IMG_LAYOUT_COMFORT = 720;
+  const IMG_LAYOUT_CLUSTER = 520;
+  const IMG_LAYOUT_MODES = [
+    { id: "comfort", label: "舒适", title: "居中限宽（最宽 720px），不超过图片原始尺寸" },
+    { id: "full", label: "全宽", title: "图片可铺满正文栏，与现在的全宽阅读一致" },
+    { id: "gallery", label: "并排", title: "连续图片并排成组；单独的图仍按舒适宽度" },
+  ];
+
+  function storedImgLayout() {
+    try {
+      const v = localStorage.getItem(IMG_LAYOUT_KEY);
+      if (v === "comfort" || v === "full" || v === "gallery") return v;
+    } catch (_) {}
+    return "comfort";
+  }
 
   function bootColsGuess() {
     let n = 0;
@@ -101,6 +118,7 @@
     const root = document.documentElement;
     if (article) {
       root.classList.add(ART_CLASS);
+      root.setAttribute("data-zh-img-layout", storedImgLayout());
       if (!root.hasAttribute("data-theme")) root.setAttribute("data-theme", "dark");
     }
     if (document.getElementById("zh-dg-boot-style")) return;
@@ -354,6 +372,98 @@ html.zh-dg-boot-home,html.zh-dg-boot-home body,html.zh-dg-art,html.zh-dg-art bod
     } finally {
       feedState.loading = false;
     }
+  }
+
+  function articleImageLayoutCss() {
+    const roots = [".Post-RichTextContainer", ".RichContent-inner", ".QuestionRichText", ".PinItem .RichText"];
+    const modes = ["comfort", "gallery"];
+    const imgTails = [
+      "img.origin_image",
+      "img.content_image",
+      "img.zh-lightbox-thumb",
+      "img.ztext-gif",
+      "figure img:not(.ztext-math):not(.Formula-image):not([eeimg])",
+      "img[data-rawwidth]:not(.ztext-math):not(.Formula-image):not([eeimg])",
+      "img[data-original]:not(.ztext-math):not(.Formula-image):not([eeimg])",
+      "img[data-actualsrc]:not(.ztext-math):not(.Formula-image):not([eeimg])",
+      "img[data-original-src]:not(.ztext-math):not(.Formula-image):not([eeimg])",
+    ];
+    const sel = (modeList, tails) => {
+      const parts = [];
+      for (const mode of modeList) {
+        for (const root of roots) {
+          for (const tail of tails) parts.push(`html.zh-dg-art[data-zh-img-layout="${mode}"] ${root} ${tail}`);
+        }
+      }
+      return parts.join(",\n");
+    };
+    const groupSel = (tails) => {
+      const parts = [];
+      for (const root of roots) {
+        for (const tail of tails) {
+          parts.push(`html.zh-dg-art[data-zh-img-layout="gallery"] ${root} .zh-dg-img-row ${tail}`);
+          parts.push(`html.zh-dg-art[data-zh-img-layout="gallery"] ${root} .zh-dg-img-cluster ${tail}`);
+        }
+      }
+      return parts.join(",\n");
+    };
+    const figureTail = "figure:has(> img, > a > img, > picture > img)";
+    const groupBoxSel = () => {
+      const parts = [];
+      const boxes = ["> figure", "> p", "> a", "> img", "> div", "> picture"];
+      for (const root of roots) {
+        for (const box of boxes) {
+          parts.push(`html.zh-dg-art[data-zh-img-layout="gallery"] ${root} .zh-dg-img-row ${box}`);
+          parts.push(`html.zh-dg-art[data-zh-img-layout="gallery"] ${root} .zh-dg-img-cluster ${box}`);
+        }
+      }
+      return parts.join(",\n");
+    };
+    const clusterSel = roots
+      .map((root) => `html.zh-dg-art[data-zh-img-layout="gallery"] ${root} .zh-dg-img-row, html.zh-dg-art[data-zh-img-layout="gallery"] ${root} .zh-dg-img-cluster`)
+      .join(",\n");
+    return `
+/* 文内图片排版：舒适 / 全宽 / 并排。全宽沿用上面的 max-width:100% 规则。 */
+#zh-dg-img-layout-spacer{height:52px;width:100%;pointer-events:none}
+#zh-dg-img-layout{
+  position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:40;
+  display:flex;align-items:center;gap:4px;max-width:calc(100vw - 20px);
+  padding:4px 6px 4px 12px;border-radius:999px;
+  background:#1e1e1e;border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 8px 24px rgba(0,0,0,.38);color:#d7d7d7;
+  font:600 13px/1 "PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+  user-select:none
+}
+#zh-dg-img-layout .zh-dg-img-layout-label{color:#9a9a9a;font-size:12px;font-weight:500;padding-right:2px}
+#zh-dg-img-layout button{
+  appearance:none;border:0;background:transparent;color:#cfcfcf;font:inherit;
+  padding:6px 11px;border-radius:999px;cursor:pointer
+}
+#zh-dg-img-layout button:hover{background:rgba(255,255,255,.06);color:#fff}
+#zh-dg-img-layout button.is-on{background:#5a4132;color:#ecd9c8}
+#zh-dg-img-layout button:focus-visible{outline:2px solid #c2a58b;outline-offset:1px}
+${sel(modes, [figureTail])}{
+  display:block!important;width:fit-content!important;max-width:min(100%,${IMG_LAYOUT_COMFORT}px)!important;
+  height:auto!important;margin-left:auto!important;margin-right:auto!important;text-align:center
+}
+${sel(modes, imgTails)}{
+  display:block!important;width:auto!important;max-width:min(100%,${IMG_LAYOUT_COMFORT}px)!important;
+  height:auto!important;margin-left:auto!important;margin-right:auto!important;object-fit:contain
+}
+${clusterSel}{
+  display:flex!important;flex-wrap:wrap;justify-content:center;align-items:flex-start;
+  gap:12px 14px;box-sizing:border-box;width:100%!important;max-width:min(100%,1100px)!important;
+  margin:16px auto!important;padding:10px;border-radius:12px;background:rgba(255,255,255,.03)
+}
+${groupBoxSel()}{
+  flex:0 1 auto!important;width:fit-content!important;max-width:min(100%,${IMG_LAYOUT_CLUSTER}px)!important;
+  margin:0!important;box-sizing:border-box!important
+}
+${groupSel(["img", "img.origin_image", "img.content_image", "figure img", "img.zh-lightbox-thumb", "img.ztext-gif"])}{
+  display:block!important;width:auto!important;max-width:100%!important;height:auto!important;
+  max-height:70vh!important;margin:0 auto!important;object-fit:contain;border-radius:8px;background:#161616
+}
+`;
   }
 
   const CSS = `
@@ -1320,7 +1430,7 @@ html.zh-dg-art .QuestionHeaderActions .Button{color:var(--dg-br-dim)!important}
 html.zh-dg-art .QuestionHeader .Button--plain:hover,
 html.zh-dg-art .QuestionHeader .Button--grey:hover{color:var(--dg-br)!important}
 html.zh-dg-art a{color:inherit}
-`;
+${articleImageLayoutCss()}`;
 
   function injectCss() {
     if (injectCss._done) return;
@@ -4483,6 +4593,395 @@ html.zh-dg-art a{color:inherit}
     return next;
   }
 
+  function inArticleChrome(el) {
+    return !!(
+      el &&
+      el.closest(
+        ".Avatar, .ztext-math, .Formula, [data-eeimg='1'], .Comments-container, .CommentList, .CommentItem, .CommentContent, .Popover, .Modal-wrapper, .LinkCard, .RichText-LinkCard, [data-draft-type='link-card']"
+      )
+    );
+  }
+
+  function isContentImage(img) {
+    if (!img || img.tagName !== "IMG") return false;
+    if (img.matches(".Avatar, .ztext-math, .Formula-image, [eeimg]")) return false;
+    if (inArticleChrome(img)) return false;
+    const cls = typeof img.className === "string" ? img.className : "";
+    if (/origin_image|content_image|zh-lightbox|ztext-gif/.test(cls)) return true;
+    if (
+      img.hasAttribute("data-rawwidth") ||
+      img.hasAttribute("data-original") ||
+      img.hasAttribute("data-actualsrc") ||
+      img.hasAttribute("data-original-src")
+    ) {
+      return true;
+    }
+    if (img.closest("figure")) return true;
+    const hinted = Number(img.getAttribute("width") || 0);
+    if (hinted >= 160) return true;
+    const parent = img.parentElement;
+    if (parent && /^(P|A|DIV|PICTURE)$/.test(parent.tagName) && !String(parent.textContent || "").trim()) return true;
+    return false;
+  }
+
+  function sourcePixelWidth(img) {
+    const src = String(img.currentSrc || img.getAttribute("src") || "").trim();
+    const lazyHold =
+      img.classList.contains("lazy") &&
+      /^data:/i.test(src) &&
+      (img.hasAttribute("data-actualsrc") || img.hasAttribute("data-original") || img.hasAttribute("data-original-src"));
+    if (!lazyHold && img.complete && img.naturalWidth > 1) return img.naturalWidth;
+    const raw = Number(img.getAttribute("data-rawwidth"));
+    if (raw > 1) return raw;
+    return 0;
+  }
+
+  function clearSized(el) {
+    if (!el || el.nodeType !== 1) return;
+    ["display", "width", "height", "max-width", "margin-left", "margin-right", "margin", "flex"].forEach((prop) => {
+      el.style.removeProperty(prop);
+    });
+    el.removeAttribute("data-zh-dg-sized");
+  }
+
+  function hasContentImage(node) {
+    if (!node || node.nodeType !== 1) return false;
+    if (node.matches("img")) return isContentImage(node);
+    return [...node.querySelectorAll("img")].some(isContentImage);
+  }
+
+  function isImageBlock(node) {
+    if (!node || node.nodeType !== 1 || node.hasAttribute("data-zh-dg-row")) return false;
+    if (!hasContentImage(node)) return false;
+    if (node.matches("figure, img")) return node.matches("img") ? isContentImage(node) : true;
+    const clone = node.cloneNode(true);
+    clone.querySelectorAll("img, br, figcaption, noscript, picture, source, svg").forEach((n) => n.remove());
+    return !String(clone.textContent || "").replace(/\s+/g, "");
+  }
+
+  function isSkippableGap(node) {
+    if (!node) return false;
+    if (node.nodeType === 3) return !String(node.textContent || "").trim();
+    if (node.nodeType !== 1) return true;
+    if (node.matches("br")) return true;
+    if (node.matches("p, div") && !node.hasAttribute("data-zh-dg-row")) {
+      if (node.querySelector("img, video, iframe, picture, figure")) return false;
+      return !String(node.textContent || "").trim();
+    }
+    return false;
+  }
+
+  function directContentImages(node) {
+    if (!node || node.nodeType !== 1) return [];
+    if (node.matches("img")) return isContentImage(node) ? [node] : [];
+    return [...node.children].flatMap((child) => {
+      if (child.matches("img")) return isContentImage(child) ? [child] : [];
+      if (child.matches("a, picture")) {
+        const inner = child.querySelector("img");
+        return inner && isContentImage(inner) ? [inner] : [];
+      }
+      if (child.matches("figure, div, p")) return directContentImages(child);
+      return [];
+    });
+  }
+
+  // 一张图的块可以跟相邻图块并成一行；一块里已经有多张图时，自己排成一组，不并进前后的行。
+  function isRunBlock(node) {
+    return !!(node && node.nodeType === 1 && isImageBlock(node) && directContentImages(node).length === 1);
+  }
+
+  function imageRuns(nodes) {
+    const runs = [];
+    let i = 0;
+    while (i < nodes.length) {
+      const node = nodes[i];
+      if (!isRunBlock(node)) {
+        i += 1;
+        continue;
+      }
+      const run = [node];
+      i += 1;
+      while (i < nodes.length) {
+        if (isRunBlock(nodes[i])) {
+          run.push(nodes[i]);
+          i += 1;
+          continue;
+        }
+        let k = i;
+        while (k < nodes.length && isSkippableGap(nodes[k])) k += 1;
+        if (k !== i && isRunBlock(nodes[k])) {
+          i = k;
+          continue;
+        }
+        break;
+      }
+      if (run.length >= 2) runs.push(run);
+    }
+    return runs;
+  }
+
+  function flatContentNodes(root) {
+    const out = [];
+    root.childNodes.forEach((node) => {
+      if (node.nodeType === 1 && node.hasAttribute("data-zh-dg-row")) node.childNodes.forEach((child) => out.push(child));
+      else out.push(node);
+    });
+    return out;
+  }
+
+  function rowMatches(row, blocks) {
+    const kids = [...row.children].filter((el) => !isSkippableGap(el));
+    if (kids.length !== blocks.length) return false;
+    return kids.every((el, idx) => el === blocks[idx]);
+  }
+
+  function unwrapRow(row) {
+    const parent = row.parentNode;
+    if (!parent) return;
+    while (row.firstChild) parent.insertBefore(row.firstChild, row);
+    row.remove();
+  }
+
+  function groupImageRuns(root) {
+    const runs = imageRuns(flatContentNodes(root));
+    const rows = [...root.querySelectorAll(":scope > [data-zh-dg-row]")];
+    const same = rows.length === runs.length && runs.every((blocks, i) => rowMatches(rows[i], blocks));
+    if (same) return;
+    rows.forEach(unwrapRow);
+    imageRuns([...root.childNodes]).forEach((blocks) => {
+      if (!blocks[0] || !blocks[0].parentNode) return;
+      const row = document.createElement("div");
+      row.className = "zh-dg-img-row";
+      row.setAttribute("data-zh-dg-row", "1");
+      blocks[0].parentNode.insertBefore(row, blocks[0]);
+      blocks.forEach((block) => row.appendChild(block));
+    });
+  }
+
+  function markImageClusters(root) {
+    root.querySelectorAll("p, div, figure, li").forEach((el) => {
+      if (el.hasAttribute("data-zh-dg-row") || el.closest("[data-zh-dg-row]")) {
+        el.classList.remove("zh-dg-img-cluster");
+        return;
+      }
+      const direct = [...el.children].filter((child) => {
+        if (child.matches("img")) return isContentImage(child);
+        if (child.matches("a, picture")) {
+          const inner = child.querySelector("img");
+          return !!inner && isContentImage(inner) && !String(child.textContent || "").trim();
+        }
+        return false;
+      });
+      el.classList.toggle("zh-dg-img-cluster", direct.length >= 2 && isImageBlock(el));
+    });
+  }
+
+  function clearGalleryMarks(scope) {
+    const root = scope || document;
+    [...root.querySelectorAll("[data-zh-dg-row]")].reverse().forEach(unwrapRow);
+    root.querySelectorAll(".zh-dg-img-cluster").forEach((el) => el.classList.remove("zh-dg-img-cluster"));
+  }
+
+  function layoutGallery(root) {
+    const scopes = [root, ...root.querySelectorAll("div, blockquote")].filter(
+      (el) => !el.hasAttribute("data-zh-dg-row") && !el.closest("[data-zh-dg-row]")
+    );
+    scopes.reverse().forEach(groupImageRuns);
+    markImageClusters(root);
+  }
+
+  function styleContentImage(img, mode) {
+    if (!isContentImage(img)) {
+      if (img && img.hasAttribute && img.hasAttribute("data-zh-dg-sized")) clearSized(img);
+      return;
+    }
+    const frame = img.parentElement && img.parentElement.matches("a, picture") ? img.parentElement : null;
+    const fig = img.closest("figure");
+    if (mode === "full") {
+      clearSized(img);
+      if (frame) clearSized(frame);
+      if (fig) clearSized(fig);
+      return;
+    }
+    const inRow = !!img.closest("[data-zh-dg-row]");
+    const grouped = inRow || !!img.closest(".zh-dg-img-cluster");
+    const cap = mode === "gallery" && grouped ? IMG_LAYOUT_CLUSTER : IMG_LAYOUT_COMFORT;
+    const nat = sourcePixelWidth(img);
+    const px = nat > 0 ? Math.min(cap, nat) : cap;
+    const blocky =
+      !!fig ||
+      isImageBlock(img.parentElement) ||
+      (frame && isImageBlock(frame.parentElement || frame));
+    img.style.setProperty("width", "auto", "important");
+    img.style.setProperty("height", "auto", "important");
+    img.style.setProperty("max-width", "min(100%, " + px + "px)", "important");
+    img.style.setProperty("margin-left", "auto", "important");
+    img.style.setProperty("margin-right", "auto", "important");
+    if (blocky) img.style.setProperty("display", "block", "important");
+    else img.style.removeProperty("display");
+    img.setAttribute("data-zh-dg-sized", "1");
+    const rowCell = inRow && fig && fig.parentElement && fig.parentElement.hasAttribute("data-zh-dg-row");
+    if (fig && (rowCell || !grouped)) {
+      fig.style.setProperty("width", "fit-content", "important");
+      fig.style.setProperty("max-width", "min(100%, " + px + "px)", "important");
+      fig.style.setProperty("margin-left", rowCell ? "0" : "auto", "important");
+      fig.style.setProperty("margin-right", rowCell ? "0" : "auto", "important");
+      if (rowCell) fig.style.setProperty("flex", "0 1 auto", "important");
+      else fig.style.setProperty("display", "block", "important");
+      fig.setAttribute("data-zh-dg-sized", "1");
+    } else if (fig && fig.classList.contains("zh-dg-img-cluster")) {
+      fig.style.setProperty("display", "flex", "important");
+      fig.style.setProperty("width", "100%", "important");
+      fig.style.setProperty("max-width", "min(100%, 1100px)", "important");
+      fig.style.setProperty("margin-left", "auto", "important");
+      fig.style.setProperty("margin-right", "auto", "important");
+      fig.setAttribute("data-zh-dg-sized", "1");
+    } else if (fig && fig.hasAttribute("data-zh-dg-sized")) {
+      clearSized(fig);
+    }
+    if (frame && !grouped) {
+      frame.style.setProperty("display", "block", "important");
+      frame.style.setProperty("width", "fit-content", "important");
+      frame.style.setProperty("max-width", "100%", "important");
+      frame.style.setProperty("margin-left", "auto", "important");
+      frame.style.setProperty("margin-right", "auto", "important");
+      frame.setAttribute("data-zh-dg-sized", "1");
+    } else if (frame && frame.hasAttribute("data-zh-dg-sized")) {
+      clearSized(frame);
+    }
+  }
+
+  function articleRichRoots() {
+    const sel = [
+      ".Post-RichTextContainer .RichText",
+      ".Post-RichText",
+      ".RichContent-inner .RichText",
+      ".QuestionRichText .RichText",
+      ".PinItem .RichText",
+    ].join(",");
+    const all = [...document.querySelectorAll(sel)].filter((el) => !inArticleChrome(el));
+    return all.filter((el) => !all.some((other) => other !== el && el.contains(other)));
+  }
+
+  const IMG_OBS_OPTS = {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["src", "data-actualsrc", "data-original", "data-original-src"],
+  };
+
+  function layoutArticleImages() {
+    if (!isArticlePage() || layoutArticleImages._lock) return;
+    layoutArticleImages._lock = true;
+    const mo = bootArticleUi._imgMo;
+    if (mo) mo.disconnect();
+    try {
+      const mode = storedImgLayout();
+      document.documentElement.setAttribute("data-zh-img-layout", mode);
+      articleRichRoots().forEach((root) => {
+        if (mode === "gallery") layoutGallery(root);
+        else clearGalleryMarks(root);
+        if (mode === "full") root.querySelectorAll("[data-zh-dg-sized]").forEach(clearSized);
+        else root.querySelectorAll("img").forEach((img) => styleContentImage(img, mode));
+      });
+    } finally {
+      layoutArticleImages._lock = false;
+      if (mo && document.documentElement) mo.observe(document.documentElement, IMG_OBS_OPTS);
+    }
+  }
+
+  function watchArticleImages() {
+    if (bootArticleUi._imgMo) return;
+    const mo = new MutationObserver(() => {
+      if (layoutArticleImages._lock) return;
+      clearTimeout(bootArticleUi._imgT);
+      bootArticleUi._imgT = setTimeout(() => {
+        if (isArticlePage()) layoutArticleImages();
+      }, 60);
+    });
+    bootArticleUi._imgMo = mo;
+    mo.observe(document.documentElement, IMG_OBS_OPTS);
+  }
+
+  function stopArticleImageWatch() {
+    clearTimeout(bootArticleUi._imgT);
+    if (bootArticleUi._imgMo) {
+      bootArticleUi._imgMo.disconnect();
+      bootArticleUi._imgMo = null;
+    }
+    bootArticleUi._imgWatch = false;
+  }
+
+  function onArticleImgLoad(ev) {
+    const img = ev.target;
+    if (!img || img.tagName !== "IMG" || !isArticlePage() || !isContentImage(img)) return;
+    styleContentImage(img, storedImgLayout());
+  }
+
+  function bindArticleImgLoad() {
+    if (bindArticleImgLoad.done) return;
+    bindArticleImgLoad.done = true;
+    document.addEventListener("load", onArticleImgLoad, true);
+  }
+
+  function syncImgLayoutControl() {
+    const cur = storedImgLayout();
+    const bar = document.getElementById("zh-dg-img-layout");
+    if (!bar) return;
+    bar.querySelectorAll("button[data-layout]").forEach((btn) => {
+      const on = btn.getAttribute("data-layout") === cur;
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function ensureImgLayoutControl() {
+    if (!document.body || !isArticlePage()) return;
+    if (!document.getElementById("zh-dg-img-layout-spacer")) {
+      const spacer = document.createElement("div");
+      spacer.id = "zh-dg-img-layout-spacer";
+      spacer.setAttribute("aria-hidden", "true");
+      document.body.prepend(spacer);
+    }
+    let bar = document.getElementById("zh-dg-img-layout");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "zh-dg-img-layout";
+      bar.setAttribute("role", "toolbar");
+      bar.setAttribute("aria-label", "文内图片排版");
+      const label = document.createElement("span");
+      label.className = "zh-dg-img-layout-label";
+      label.textContent = "图片";
+      bar.appendChild(label);
+      IMG_LAYOUT_MODES.forEach((mode) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.layout = mode.id;
+        btn.textContent = mode.label;
+        btn.title = mode.title;
+        btn.addEventListener("click", () => setImgLayout(mode.id));
+        bar.appendChild(btn);
+      });
+      document.body.appendChild(bar);
+    }
+    syncImgLayoutControl();
+  }
+
+  function removeImgLayoutControl() {
+    document.getElementById("zh-dg-img-layout")?.remove();
+    document.getElementById("zh-dg-img-layout-spacer")?.remove();
+  }
+
+  function setImgLayout(mode) {
+    const id = mode === "full" || mode === "gallery" ? mode : "comfort";
+    try {
+      localStorage.setItem(IMG_LAYOUT_KEY, id);
+    } catch (_) {}
+    document.documentElement.setAttribute("data-zh-img-layout", id);
+    syncImgLayoutControl();
+    layoutArticleImages();
+  }
+
   function scrubArticleExtras() {
     const kill = (el) => {
       if (!el || el.nodeType !== 1) return;
@@ -4501,6 +5000,7 @@ html.zh-dg-art a{color:inherit}
   function enterArticleTheme() {
     const root = document.documentElement;
     root.classList.add(ART_CLASS);
+    root.setAttribute("data-zh-img-layout", storedImgLayout());
     if (root.getAttribute("data-theme") !== "dark") root.setAttribute("data-theme", "dark");
     if (!enterArticleTheme._mo) {
       enterArticleTheme._mo = new MutationObserver(() => {
@@ -4522,6 +5022,11 @@ html.zh-dg-art a{color:inherit}
       root.classList.remove(ART_CLASS);
       root.removeAttribute("data-theme");
     }
+    root.removeAttribute("data-zh-img-layout");
+    stopArticleImageWatch();
+    clearGalleryMarks(document);
+    document.querySelectorAll("[data-zh-dg-sized]").forEach(clearSized);
+    removeImgLayoutControl();
     document.body?.classList.remove("zh-dg-article");
     root.classList.remove("zh-dg-boot-article");
   }
@@ -4534,7 +5039,14 @@ html.zh-dg-art a{color:inherit}
     injectCss();
     enterArticleTheme();
     document.body?.classList.add("zh-dg-article");
+    ensureImgLayoutControl();
     scrubArticleExtras();
+    if (!bootArticleUi._imgWatch && document.body) {
+      bootArticleUi._imgWatch = true;
+      bindArticleImgLoad();
+      watchArticleImages();
+      layoutArticleImages();
+    }
     if (!bootArticleUi._timer) {
       bootArticleUi._timer = setInterval(() => {
         if (!isArticlePage()) {
@@ -4544,6 +5056,9 @@ html.zh-dg-art a{color:inherit}
           return;
         }
         scrubArticleExtras();
+        ensureImgLayoutControl();
+        document.documentElement.setAttribute("data-zh-img-layout", storedImgLayout());
+        layoutArticleImages();
       }, 1200);
     }
   }
