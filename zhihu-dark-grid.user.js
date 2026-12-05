@@ -4640,8 +4640,11 @@ ${articleImageLayoutCss()}`;
   }
 
   // 只跳过看不见的分隔。注释一律跳过；hr、svg、embed 和普通图片不算空行。
+  // SVG / MathML 在 HTML 里的 tagName 是小写，不能只用大写名单。
   function isWhitespaceElement(el) {
-    if (/^(HR|IMG|SVG|VIDEO|IFRAME|AUDIO|CANVAS|EMBED|OBJECT|PICTURE|TABLE|MATH|INPUT)$/.test(el.tagName)) return false;
+    const ns = el.namespaceURI || "";
+    if (ns === "http://www.w3.org/2000/svg" || ns === "http://www.w3.org/1998/Math/MathML") return false;
+    if (/^(hr|img|video|iframe|audio|canvas|embed|object|picture|table|input)$/.test((el.localName || "").toLowerCase())) return false;
     for (const child of el.childNodes) {
       if (child.nodeType === 8) continue;
       if (child.nodeType === 3) {
