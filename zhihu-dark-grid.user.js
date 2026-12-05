@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.4
-// @description  去顶栏九宫格工具栏；文章页暗色全宽；文内图片环绕 / 左图右文；藏图记忆；启动无闪
+// @version      3.6.5
+// @description  去顶栏九宫格工具栏；文章页暗色全宽；文内图片原大环绕，宽图自动缩或并排；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
 // @supportURL   https://github.com/Elijah-Neverdie/zhihu-dark-grid/issues
@@ -57,36 +57,15 @@
   // document-start：首页盖一层无文字骨架屏，直到信息流首批卡片渲染完成；文章页直接套原站暗色主题
   const ART_CLASS = "zh-dg-art";
   const BOOT_ID = "zh-dg-boot";
-  // 文章 / 回答 / 想法页正文图片排版。默认适宽环绕：文字绕图，宽度有上限且不放大。
+  // 旧版「图片」开关留下的值不再参与排版，读到就清掉，避免以后误用。
   const IMG_LAYOUT_KEY = "zh-dg-img-layout";
-  const IMG_LAYOUT_FIT = 720;
-  const IMG_LAYOUT_MODES = [
-    { id: "wrap", label: "原大环绕", title: "按原始尺寸浮在左侧，文字绕图，并在图片下方继续" },
-    { id: "fit", label: "适宽环绕", title: "限制在约 720px 且不超过原始尺寸，文字绕图并在下方继续" },
-    { id: "aside", label: "左图右文", title: "图片按原始尺寸在左，后续正文从右侧开始，不回到图片下方" },
-  ];
+  const IMG_PAIR_GAP = 12;
 
-  function normalizeImgLayout(v) {
-    if (v === "wrap" || v === "fit" || v === "aside") return v;
-    if (v === "full") return "wrap";
-    if (v === "comfort" || v === "gallery") return "fit";
-    return "fit";
-  }
-
-  function storedImgLayout() {
-    let raw = "";
+  function forgetImgLayoutPref() {
     try {
-      raw = localStorage.getItem(IMG_LAYOUT_KEY) || "";
-    } catch (_) {
-      return "fit";
-    }
-    const id = normalizeImgLayout(raw);
-    if (raw && raw !== id) {
-      try {
-        localStorage.setItem(IMG_LAYOUT_KEY, id);
-      } catch (_) {}
-    }
-    return id;
+      localStorage.removeItem(IMG_LAYOUT_KEY);
+    } catch (_) {}
+    document.documentElement.removeAttribute("data-zh-img-layout");
   }
 
   function bootColsGuess() {
@@ -132,7 +111,7 @@
     const root = document.documentElement;
     if (article) {
       root.classList.add(ART_CLASS);
-      root.setAttribute("data-zh-img-layout", storedImgLayout());
+      forgetImgLayoutPref();
       if (!root.hasAttribute("data-theme")) root.setAttribute("data-theme", "dark");
     }
     if (document.getElementById("zh-dg-boot-style")) return;
@@ -391,87 +370,43 @@ html.zh-dg-boot-home,html.zh-dg-boot-home body,html.zh-dg-art,html.zh-dg-art bod
   function articleImageLayoutCss() {
     const roots = [".Post-RichTextContainer", ".RichContent-inner", ".QuestionRichText", ".PinItem .RichText"];
     const rich = [".Post-RichText", ".RichContent-inner .RichText", ".QuestionRichText .RichText", ".PinItem .RichText"];
-    const wrapModes = ["wrap", "fit"];
     const chromeSkip =
       ":not(:where(.LinkCard, .RichText-LinkCard, .Comments-container, .CommentList, .CommentItem, .CommentContent, .Popover, .Modal-wrapper, .Avatar, .ztext-math, .Formula, [data-eeimg='1'], [data-draft-type='link-card']) *)";
     const notFormula = ":not(.ztext-math):not(.Formula-image):not([eeimg])";
     const figureTail = "figure:has(> img, > a > img, > picture > img)" + chromeSkip;
     const imgTail = "figure img" + chromeSkip + notFormula;
-    const sel = (modeList, tail) => {
-      const parts = [];
-      for (const mode of modeList) {
-        for (const root of roots) parts.push(`html.zh-dg-art[data-zh-img-layout="${mode}"] ${root} ${tail}`);
-      }
-      return parts.join(",\n");
-    };
-    const richSel = (modeList) => {
-      const parts = [];
-      for (const mode of modeList) {
-        for (const root of rich) parts.push(`html.zh-dg-art[data-zh-img-layout="${mode}"] ${root}`);
-      }
-      return parts.join(",\n");
-    };
+    const join = (list, tail) => list.map((root) => `html.zh-dg-art ${root}${tail ? " " + tail : ""}`).join(",\n");
     return `
-/* 文内图片：原大环绕 / 适宽环绕 / 左图右文 */
-#zh-dg-img-layout-spacer{height:52px;width:100%;pointer-events:none}
-#zh-dg-img-layout{
-  position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:40;
-  display:flex;align-items:center;gap:4px;max-width:calc(100vw - 20px);
-  padding:4px 6px 4px 12px;border-radius:999px;
-  background:#1e1e1e;border:1px solid rgba(255,255,255,.14);
-  box-shadow:0 8px 24px rgba(0,0,0,.38);color:#d7d7d7;
-  font:600 13px/1 "PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
-  user-select:none
-}
-#zh-dg-img-layout .zh-dg-img-layout-label{color:#9a9a9a;font-size:12px;font-weight:500;padding-right:2px}
-#zh-dg-img-layout button{
-  appearance:none;border:0;background:transparent;color:#cfcfcf;font:inherit;
-  padding:6px 11px;border-radius:999px;cursor:pointer
-}
-#zh-dg-img-layout button:hover{background:rgba(255,255,255,.06);color:#fff}
-#zh-dg-img-layout button.is-on{background:#5a4132;color:#ecd9c8}
-#zh-dg-img-layout button:focus-visible{outline:2px solid #c2a58b;outline-offset:1px}
-${richSel(wrapModes)}{display:flow-root!important}
-${sel(wrapModes, "p")},
-${sel(wrapModes, "li")},
-${sel(wrapModes, "blockquote")}{overflow:visible!important}
-${sel(["wrap"], figureTail)}{
+/* 文内图片默认原大环绕；宽图由脚本缩到正文 2/3，或与下一张并排铺满 */
+${join(rich)}{display:flow-root!important}
+${join(roots, "p")},
+${join(roots, "li")},
+${join(roots, "blockquote")}{overflow:visible!important}
+${join(roots, figureTail)}{
   float:left!important;clear:left!important;display:block!important;width:fit-content!important;
   max-width:100%!important;height:auto!important;margin:0.2em 1.15em 0.65em 0!important;
   shape-outside:margin-box
 }
-${sel(["fit"], figureTail)}{
-  float:left!important;clear:left!important;display:block!important;width:fit-content!important;
-  max-width:min(100%,${IMG_LAYOUT_FIT}px)!important;height:auto!important;
-  margin:0.2em 1.15em 0.65em 0!important;shape-outside:margin-box
+${join(roots, imgTail)}{
+  display:block!important;width:auto!important;max-width:100%!important;height:auto!important;
+  float:none!important;object-fit:contain
 }
-${sel(["wrap"], imgTail)}{
-  display:block!important;width:auto!important;max-width:100%!important;height:auto!important;object-fit:contain
+html.zh-dg-art .zh-dg-img-pair{
+  display:flex;align-items:flex-start;justify-content:flex-start;gap:${IMG_PAIR_GAP}px;
+  width:100%;clear:both;box-sizing:border-box;margin:0.45em 0 0.9em;float:none!important
 }
-${sel(["fit"], imgTail)}{
-  display:block!important;width:auto!important;max-width:min(100%,${IMG_LAYOUT_FIT}px)!important;
-  height:auto!important;object-fit:contain
+html.zh-dg-art .zh-dg-img-pair-cell{flex:0 0 auto;min-width:0;max-width:100%}
+${join(roots, ".zh-dg-img-pair figure")}{
+  float:none!important;clear:none!important;shape-outside:none!important;
+  width:100%!important;max-width:100%!important;margin:0!important
 }
-html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside{
-  display:flex;align-items:flex-start;gap:18px 22px;clear:both;width:100%;
-  margin:0.35em 0 1.05em;box-sizing:border-box
+${join(roots, ".zh-dg-img-pair .zh-dg-img-pair-cell")}{
+  float:none!important;clear:none!important;min-width:0;max-width:100%
 }
-html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside-media{
-  flex:0 1 auto;width:max-content;min-width:0;
-  max-width:min(70%,calc(100% - 260px))
-}
-html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside-media img{
-  display:block!important;width:auto!important;max-width:100%!important;min-width:0!important;
-  height:auto!important;float:none!important;margin:0!important;object-fit:contain
-}
-html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside-body{
-  flex:1 1 260px;min-width:220px;box-sizing:border-box
-}
-html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside-body > :first-child{margin-top:0!important}
-@media(max-width:720px){
-  html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside{flex-direction:column}
-  html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside-media,
-  html.zh-dg-art[data-zh-img-layout="aside"] .zh-dg-aside-body{max-width:100%;min-width:0;width:100%}
+html.zh-dg-art .zh-dg-img-pair{width:100%!important;max-width:100%!important}
+${join(roots, ".zh-dg-img-pair img")}{
+  display:block!important;width:100%!important;max-width:100%!important;height:auto!important;
+  float:none!important;margin:0!important;object-fit:contain
 }
 `;
   }
@@ -4634,16 +4569,22 @@ ${articleImageLayoutCss()}`;
     return false;
   }
 
-  function sourcePixelWidth(img) {
+  function sourcePixelSize(img, axis) {
+    const natural = axis === "h" ? img.naturalHeight : img.naturalWidth;
+    const rawAttr = axis === "h" ? "data-rawheight" : "data-rawwidth";
     const src = String(img.currentSrc || img.getAttribute("src") || "").trim();
     const lazyHold =
       img.classList.contains("lazy") &&
       /^data:/i.test(src) &&
       (img.hasAttribute("data-actualsrc") || img.hasAttribute("data-original") || img.hasAttribute("data-original-src"));
-    if (!lazyHold && img.complete && img.naturalWidth > 1) return img.naturalWidth;
-    const raw = Number(img.getAttribute("data-rawwidth"));
+    if (!lazyHold && img.complete && natural > 1) return natural;
+    const raw = Number(img.getAttribute(rawAttr));
     if (raw > 1) return raw;
     return 0;
+  }
+
+  function sourcePixelWidth(img) {
+    return sourcePixelSize(img, "w");
   }
 
   function clearSized(el) {
@@ -4660,145 +4601,205 @@ ${articleImageLayoutCss()}`;
     return [...node.querySelectorAll("img")].some(isContentImage);
   }
 
-  function isImageBlock(node) {
+  // 整块配图（figure 或只含图的段落）。句子里的小图、公式、链接卡片缩略图不算。
+  function isLayoutFigure(node) {
     if (!node || node.nodeType !== 1) return false;
-    if (node.hasAttribute("data-zh-dg-aside")) return false;
-    if (node.classList.contains("zh-dg-aside-media") || node.classList.contains("zh-dg-aside-body")) return false;
+    if (node.hasAttribute("data-zh-dg-pair") || node.classList.contains("zh-dg-img-pair-cell")) return false;
+    if (inArticleChrome(node)) return false;
+    if (node.matches("img")) {
+      if (!isContentImage(node)) return false;
+      const parent = node.parentElement;
+      if (parent && parent.matches("p, li, h1, h2, h3, h4, h5, h6, span, em, strong, a, blockquote")) return false;
+      return true;
+    }
     if (!hasContentImage(node)) return false;
-    if (node.matches("img")) return isContentImage(node);
-    if (node.matches("figure")) return true;
+    if (node.matches("figure")) return [...node.querySelectorAll("img")].some(isContentImage);
     const clone = node.cloneNode(true);
     clone.querySelectorAll("img, br, figcaption, noscript, picture, source, svg").forEach((n) => n.remove());
+    clone.querySelectorAll("a").forEach((a) => {
+      if (!String(a.textContent || "").trim()) a.remove();
+    });
     return !String(clone.textContent || "").replace(/\s+/g, "");
   }
 
-  function unwrapAside(el) {
-    const parent = el.parentNode;
+  function primaryImage(node) {
+    if (!node) return null;
+    if (node.matches && node.matches("img")) return isContentImage(node) ? node : null;
+    return [...node.querySelectorAll("img")].find(isContentImage) || null;
+  }
+
+  function blockPixelSize(node) {
+    const img = primaryImage(node);
+    if (!img) return { w: 0, h: 0 };
+    return { w: sourcePixelWidth(img), h: sourcePixelSize(img, "h") };
+  }
+
+  function isSkippableGap(node) {
+    if (!node) return false;
+    if (node.nodeType === 3) return !String(node.textContent || "").trim();
+    if (node.nodeType !== 1) return true;
+    if (node.matches("br")) return true;
+    if (node.matches("p, div") && !node.hasAttribute("data-zh-dg-pair")) {
+      if (node.querySelector("img, video, iframe, picture, figure")) return false;
+      return !String(node.textContent || "").trim();
+    }
+    return false;
+  }
+
+  function nextAfter(nodes, index) {
+    let i = index + 1;
+    while (i < nodes.length && isSkippableGap(nodes[i])) i += 1;
+    if (i >= nodes.length) return { kind: "end" };
+    if (nodes[i].nodeType === 1 && isLayoutFigure(nodes[i])) return { kind: "image", node: nodes[i], index: i };
+    return { kind: "text", node: nodes[i], index: i };
+  }
+
+  function unwrapPair(pair) {
+    const parent = pair.parentNode;
     if (!parent) return;
-    const media = el.querySelector(":scope > .zh-dg-aside-media");
-    const body = el.querySelector(":scope > .zh-dg-aside-body");
     const frag = document.createDocumentFragment();
-    if (media) while (media.firstChild) frag.appendChild(media.firstChild);
-    if (body) while (body.firstChild) frag.appendChild(body.firstChild);
-    parent.insertBefore(frag, el);
-    el.remove();
+    pair.querySelectorAll(":scope > .zh-dg-img-pair-cell").forEach((cell) => {
+      while (cell.firstChild) frag.appendChild(cell.firstChild);
+    });
+    parent.insertBefore(frag, pair);
+    pair.remove();
   }
 
-  function clearAsideMarks(scope) {
+  function clearPairs(scope) {
     const root = scope || document;
-    [...root.querySelectorAll("[data-zh-dg-aside]")].reverse().forEach(unwrapAside);
+    [...root.querySelectorAll("[data-zh-dg-pair]")].reverse().forEach(unwrapPair);
   }
 
-  function flattenAsides(root) {
+  function flattenPairs(root) {
     const out = [];
     root.childNodes.forEach((node) => {
-      if (node.nodeType === 1 && node.hasAttribute("data-zh-dg-aside")) {
-        const media = node.querySelector(":scope > .zh-dg-aside-media");
-        const body = node.querySelector(":scope > .zh-dg-aside-body");
-        if (media) media.childNodes.forEach((child) => out.push(child));
-        if (body) body.childNodes.forEach((child) => out.push(child));
+      if (node.nodeType === 1 && node.hasAttribute("data-zh-dg-pair")) {
+        node.querySelectorAll(":scope > .zh-dg-img-pair-cell").forEach((cell) => {
+          cell.childNodes.forEach((child) => out.push(child));
+        });
       } else out.push(node);
     });
     return out;
   }
 
-  function asideSectionsFrom(nodes) {
-    const sections = [];
-    let i = 0;
-    while (i < nodes.length) {
+  function pairWidths(aSize, bSize, contentW) {
+    const avail = Math.max(40, contentW - IMG_PAIR_GAP);
+    const ar1 = aSize.h > 1 && aSize.w > 1 ? aSize.w / aSize.h : 1;
+    const ar2 = bSize.h > 1 && bSize.w > 1 ? bSize.w / bSize.h : 1;
+    const w1 = avail * ar1 / (ar1 + ar2);
+    return { w1, w2: Math.max(1, avail - w1) };
+  }
+
+  function styleWrap(node, maxPx) {
+    const cap = Math.max(1, Math.round(maxPx));
+    node.style.setProperty("float", "left", "important");
+    node.style.setProperty("clear", "left", "important");
+    node.style.setProperty("display", "block", "important");
+    node.style.setProperty("width", "fit-content", "important");
+    node.style.setProperty("max-width", cap + "px", "important");
+    node.style.setProperty("height", "auto", "important");
+    node.style.setProperty("margin", "0.2em 1.15em 0.65em 0", "important");
+    node.style.setProperty("shape-outside", "margin-box", "important");
+    node.setAttribute("data-zh-dg-sized", "1");
+    const img = primaryImage(node);
+    if (!img) return;
+    img.style.setProperty("display", "block", "important");
+    img.style.setProperty("width", "auto", "important");
+    img.style.setProperty("max-width", "100%", "important");
+    img.style.setProperty("height", "auto", "important");
+    img.style.setProperty("float", "none", "important");
+    img.setAttribute("data-zh-dg-sized", "1");
+  }
+
+  function mountPair(a, b, widths) {
+    if (!a.parentNode) return null;
+    const pair = document.createElement("div");
+    pair.className = "zh-dg-img-pair";
+    pair.setAttribute("data-zh-dg-pair", "1");
+    const cellA = document.createElement("div");
+    const cellB = document.createElement("div");
+    cellA.className = "zh-dg-img-pair-cell";
+    cellB.className = "zh-dg-img-pair-cell";
+    cellA.style.setProperty("width", Math.round(widths.w1) + "px", "important");
+    cellB.style.setProperty("width", Math.round(widths.w2) + "px", "important");
+    a.parentNode.insertBefore(pair, a);
+    pair.append(cellA, cellB);
+    cellA.appendChild(a);
+    cellB.appendChild(b);
+    [a, b].forEach((node) => {
+      clearSized(node);
+      node.style.setProperty("float", "none", "important");
+      node.style.setProperty("width", "100%", "important");
+      node.style.setProperty("max-width", "100%", "important");
+      node.style.setProperty("margin", "0", "important");
+      const img = primaryImage(node);
+      if (!img) return;
+      img.style.setProperty("display", "block", "important");
+      img.style.setProperty("width", "100%", "important");
+      img.style.setProperty("max-width", "100%", "important");
+      img.style.setProperty("height", "auto", "important");
+      img.style.setProperty("float", "none", "important");
+      img.setAttribute("data-zh-dg-sized", "1");
+    });
+    return pair;
+  }
+
+  function layoutSequence(root) {
+    const contentW = root.clientWidth || root.getBoundingClientRect().width;
+    if (!(contentW > 40)) return;
+    const nodes = flattenPairs(root);
+    const half = contentW / 2;
+    const twoThirds = contentW * (2 / 3);
+    const plan = [];
+    for (let i = 0; i < nodes.length; i += 1) {
       const node = nodes[i];
-      if (!(node.nodeType === 1 && isImageBlock(node))) {
-        i += 1;
+      if (!(node.nodeType === 1 && isLayoutFigure(node))) continue;
+      const size = blockPixelSize(node);
+      const follow = nextAfter(nodes, i);
+      if (size.w > half && follow.kind === "image") {
+        plan.push({ type: "pair", a: node, b: follow.node, widths: pairWidths(size, blockPixelSize(follow.node), contentW) });
+        i = follow.index;
         continue;
       }
-      const media = node;
-      const body = [];
-      i += 1;
-      while (i < nodes.length && !(nodes[i].nodeType === 1 && isImageBlock(nodes[i]))) {
-        body.push(nodes[i]);
-        i += 1;
+      if (size.w > half && follow.kind === "text") {
+        plan.push({ type: "wide", node, px: Math.min(size.w || twoThirds, twoThirds) });
+        continue;
       }
-      sections.push({ media, body });
+      plan.push({ type: "native", node, px: size.w > 0 ? Math.min(size.w, contentW) : contentW });
     }
-    return sections;
-  }
-
-  function asideMatches(el, section) {
-    const media = el.querySelector(":scope > .zh-dg-aside-media");
-    const body = el.querySelector(":scope > .zh-dg-aside-body");
-    const mediaNode = media && [...media.childNodes].find((n) => n.nodeType === 1);
-    const bodyNodes = body ? [...body.childNodes] : [];
-    if (mediaNode !== section.media || bodyNodes.length !== section.body.length) return false;
-    return bodyNodes.every((node, idx) => node === section.body[idx]);
-  }
-
-  function layoutAside(root) {
-    const sections = asideSectionsFrom(flattenAsides(root));
-    const existing = [...root.querySelectorAll(":scope > [data-zh-dg-aside]")];
-    const same = existing.length === sections.length && sections.every((section, idx) => asideMatches(existing[idx], section));
-    if (same) return;
-    existing.slice().reverse().forEach(unwrapAside);
-    asideSectionsFrom([...root.childNodes]).forEach((section) => {
-      if (!section.media.parentNode) return;
-      const wrap = document.createElement("div");
-      wrap.className = "zh-dg-aside";
-      wrap.setAttribute("data-zh-dg-aside", "1");
-      const media = document.createElement("div");
-      media.className = "zh-dg-aside-media";
-      const body = document.createElement("div");
-      body.className = "zh-dg-aside-body";
-      section.media.parentNode.insertBefore(wrap, section.media);
-      wrap.append(media, body);
-      media.appendChild(section.media);
-      section.body.forEach((node) => body.appendChild(node));
+    const existing = [...root.querySelectorAll(":scope > [data-zh-dg-pair]")];
+    const wanted = plan.filter((item) => item.type === "pair");
+    const samePairs =
+      existing.length === wanted.length &&
+      wanted.every((item, idx) => {
+        const cells = [...existing[idx].children];
+        return cells[0] && cells[0].firstElementChild === item.a && cells[1] && cells[1].firstElementChild === item.b;
+      });
+    if (!samePairs) {
+      existing.slice().reverse().forEach(unwrapPair);
+      plan.forEach((item) => {
+        if (item.type === "pair") mountPair(item.a, item.b, item.widths);
+      });
+    } else {
+      wanted.forEach((item, idx) => {
+        const cells = [...existing[idx].children];
+        if (cells[0]) cells[0].style.setProperty("width", Math.round(item.widths.w1) + "px", "important");
+        if (cells[1]) cells[1].style.setProperty("width", Math.round(item.widths.w2) + "px", "important");
+      });
+    }
+    plan.forEach((item) => {
+      if (item.type !== "pair") styleWrap(item.node, item.px);
     });
   }
 
-  function layoutAsideTree(root) {
-    layoutAside(root);
+  function layoutAuto(root) {
+    layoutSequence(root);
     [...root.children].forEach((child) => {
-      if (child.hasAttribute("data-zh-dg-aside") || isImageBlock(child)) return;
-      if (child.querySelector("figure img, img.origin_image, img.content_image, img.ztext-gif, img.zh-lightbox-thumb")) {
-        layoutAside(child);
+      if (child.hasAttribute("data-zh-dg-pair") || isLayoutFigure(child)) return;
+      if (child.matches("div, blockquote, ul, ol, li") && child.querySelector("figure, img.origin_image, img.content_image, img.ztext-gif, img.zh-lightbox-thumb")) {
+        layoutSequence(child);
       }
     });
-  }
-
-  function maxWidthFor(img, mode) {
-    const nat = sourcePixelWidth(img);
-    if (mode === "fit") return "min(100%, " + (nat > 0 ? Math.min(IMG_LAYOUT_FIT, nat) : IMG_LAYOUT_FIT) + "px)";
-    if (nat > 0) return "min(100%, " + nat + "px)";
-    return "100%";
-  }
-
-  function styleContentImage(img, mode) {
-    if (!isContentImage(img)) {
-      if (img && img.hasAttribute && img.hasAttribute("data-zh-dg-sized")) clearSized(img);
-      return;
-    }
-    const maxW = maxWidthFor(img, mode);
-    const inMedia = !!img.closest(".zh-dg-aside-media");
-    const host = img.closest("figure") || (img.parentElement && isImageBlock(img.parentElement) ? img.parentElement : null);
-    if (host && host.hasAttribute("data-zh-dg-sized")) clearSized(host);
-    img.style.setProperty("width", "auto", "important");
-    img.style.setProperty("height", "auto", "important");
-    img.style.setProperty("max-width", inMedia ? "100%" : maxW, "important");
-    img.style.setProperty("float", "none", "important");
-    img.style.setProperty("clear", "none", "important");
-    if (inMedia || ((mode === "wrap" || mode === "fit") && host)) img.style.setProperty("display", "block", "important");
-    else img.style.removeProperty("display");
-    img.setAttribute("data-zh-dg-sized", "1");
-    if ((mode === "wrap" || mode === "fit") && host && !inMedia) {
-      host.style.setProperty("float", "left", "important");
-      host.style.setProperty("clear", "left", "important");
-      host.style.setProperty("display", "block", "important");
-      host.style.setProperty("width", "fit-content", "important");
-      host.style.setProperty("max-width", maxW, "important");
-      host.style.setProperty("height", "auto", "important");
-      host.style.setProperty("margin", "0.2em 1.15em 0.65em 0", "important");
-      host.style.setProperty("shape-outside", "margin-box", "important");
-      host.setAttribute("data-zh-dg-sized", "1");
-    }
   }
 
   function articleRichRoots() {
@@ -4826,13 +4827,9 @@ ${articleImageLayoutCss()}`;
     const mo = bootArticleUi._imgMo;
     if (mo) mo.disconnect();
     try {
-      const mode = storedImgLayout();
-      document.documentElement.setAttribute("data-zh-img-layout", mode);
-      articleRichRoots().forEach((root) => {
-        if (mode === "aside") layoutAsideTree(root);
-        else clearAsideMarks(root);
-        root.querySelectorAll("img").forEach((img) => styleContentImage(img, mode));
-      });
+      forgetImgLayoutPref();
+      removeImgLayoutControl();
+      articleRichRoots().forEach((root) => layoutAuto(root));
     } finally {
       layoutArticleImages._lock = false;
       if (mo && document.documentElement) mo.observe(document.documentElement, IMG_OBS_OPTS);
@@ -4864,7 +4861,7 @@ ${articleImageLayoutCss()}`;
   function onArticleImgLoad(ev) {
     const img = ev.target;
     if (!img || img.tagName !== "IMG" || !isArticlePage() || !isContentImage(img)) return;
-    styleContentImage(img, storedImgLayout());
+    layoutArticleImages();
   }
 
   function bindArticleImgLoad() {
@@ -4873,62 +4870,9 @@ ${articleImageLayoutCss()}`;
     document.addEventListener("load", onArticleImgLoad, true);
   }
 
-  function syncImgLayoutControl() {
-    const cur = storedImgLayout();
-    const bar = document.getElementById("zh-dg-img-layout");
-    if (!bar) return;
-    bar.querySelectorAll("button[data-layout]").forEach((btn) => {
-      const on = btn.getAttribute("data-layout") === cur;
-      btn.classList.toggle("is-on", on);
-      btn.setAttribute("aria-pressed", on ? "true" : "false");
-    });
-  }
-
-  function ensureImgLayoutControl() {
-    if (!document.body || !isArticlePage()) return;
-    if (!document.getElementById("zh-dg-img-layout-spacer")) {
-      const spacer = document.createElement("div");
-      spacer.id = "zh-dg-img-layout-spacer";
-      spacer.setAttribute("aria-hidden", "true");
-      document.body.prepend(spacer);
-    }
-    let bar = document.getElementById("zh-dg-img-layout");
-    if (!bar) {
-      bar = document.createElement("div");
-      bar.id = "zh-dg-img-layout";
-      bar.setAttribute("role", "toolbar");
-      bar.setAttribute("aria-label", "文内图片排版");
-      const label = document.createElement("span");
-      label.className = "zh-dg-img-layout-label";
-      label.textContent = "图片";
-      bar.appendChild(label);
-      IMG_LAYOUT_MODES.forEach((mode) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.dataset.layout = mode.id;
-        btn.textContent = mode.label;
-        btn.title = mode.title;
-        btn.addEventListener("click", () => setImgLayout(mode.id));
-        bar.appendChild(btn);
-      });
-      document.body.appendChild(bar);
-    }
-    syncImgLayoutControl();
-  }
-
   function removeImgLayoutControl() {
     document.getElementById("zh-dg-img-layout")?.remove();
     document.getElementById("zh-dg-img-layout-spacer")?.remove();
-  }
-
-  function setImgLayout(mode) {
-    const id = normalizeImgLayout(mode);
-    try {
-      localStorage.setItem(IMG_LAYOUT_KEY, id);
-    } catch (_) {}
-    document.documentElement.setAttribute("data-zh-img-layout", id);
-    syncImgLayoutControl();
-    layoutArticleImages();
   }
 
   function scrubArticleExtras() {
@@ -4949,7 +4893,7 @@ ${articleImageLayoutCss()}`;
   function enterArticleTheme() {
     const root = document.documentElement;
     root.classList.add(ART_CLASS);
-    root.setAttribute("data-zh-img-layout", storedImgLayout());
+    forgetImgLayoutPref();
     if (root.getAttribute("data-theme") !== "dark") root.setAttribute("data-theme", "dark");
     if (!enterArticleTheme._mo) {
       enterArticleTheme._mo = new MutationObserver(() => {
@@ -4973,7 +4917,7 @@ ${articleImageLayoutCss()}`;
     }
     root.removeAttribute("data-zh-img-layout");
     stopArticleImageWatch();
-    clearAsideMarks(document);
+    clearPairs(document);
     document.querySelectorAll("[data-zh-dg-sized]").forEach(clearSized);
     removeImgLayoutControl();
     document.body?.classList.remove("zh-dg-article");
@@ -4988,13 +4932,22 @@ ${articleImageLayoutCss()}`;
     injectCss();
     enterArticleTheme();
     document.body?.classList.add("zh-dg-article");
-    ensureImgLayoutControl();
+    forgetImgLayoutPref();
+    removeImgLayoutControl();
     scrubArticleExtras();
     if (!bootArticleUi._imgWatch && document.body) {
       bootArticleUi._imgWatch = true;
       bindArticleImgLoad();
       watchArticleImages();
       layoutArticleImages();
+      if (!bootArticleUi._resize) {
+        bootArticleUi._resize = true;
+        window.addEventListener("resize", () => {
+          if (!isArticlePage()) return;
+          clearTimeout(bootArticleUi._resizeT);
+          bootArticleUi._resizeT = setTimeout(layoutArticleImages, 120);
+        });
+      }
     }
     if (!bootArticleUi._timer) {
       bootArticleUi._timer = setInterval(() => {
@@ -5005,8 +4958,7 @@ ${articleImageLayoutCss()}`;
           return;
         }
         scrubArticleExtras();
-        ensureImgLayoutControl();
-        document.documentElement.setAttribute("data-zh-img-layout", storedImgLayout());
+        removeImgLayoutControl();
         layoutArticleImages();
       }, 1200);
     }
