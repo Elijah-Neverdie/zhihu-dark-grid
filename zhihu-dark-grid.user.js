@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.6
-// @description  去顶栏九宫格工具栏；文章页暗色全宽；文内图片原大环绕，空行隔开的宽图仍并排；藏图记忆；启动无闪
+// @version      3.6.7
+// @description  去顶栏九宫格工具栏；文章页暗色全宽；评论与头像卡片提亮；文章页 Q 藏图可预览；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
 // @supportURL   https://github.com/Elijah-Neverdie/zhihu-dark-grid/issues
@@ -112,6 +112,7 @@
     if (article) {
       root.classList.add(ART_CLASS);
       forgetImgLayoutPref();
+      if (getHideImgs()) root.classList.add("zh-dg-hide-imgs");
       if (!root.hasAttribute("data-theme")) root.setAttribute("data-theme", "dark");
     }
     if (document.getElementById("zh-dg-boot-style")) return;
@@ -1376,7 +1377,151 @@ html.zh-dg-art .QuestionHeaderActions .Button{color:var(--dg-br-dim)!important}
 html.zh-dg-art .QuestionHeader .Button--plain:hover,
 html.zh-dg-art .QuestionHeader .Button--grey:hover{color:var(--dg-br)!important}
 html.zh-dg-art a{color:inherit}
-${articleImageLayoutCss()}`;
+/* 回答页评论：正文和元信息提高对比，避免深底深字 */
+html.zh-dg-art .Comments-container,
+html.zh-dg-art [class*="Comments-container"],
+html.zh-dg-art [class*="CommentList"],
+html.zh-dg-art [class*="CommentItem"],
+html.zh-dg-art [class*="NestComment"]{
+  color:#f2f2f2!important
+}
+html.zh-dg-art [class*="CommentItem"] *,
+html.zh-dg-art [class*="NestComment"] *,
+html.zh-dg-art [class*="CommentContent"] *{
+  color:#f3f3f3!important
+}
+html.zh-dg-art [class*="CommentItem"] [class*="meta"],
+html.zh-dg-art [class*="CommentItem"] [class*="meta"] *,
+html.zh-dg-art [class*="CommentItem"] [class*="Meta"],
+html.zh-dg-art [class*="CommentItem"] [class*="Meta"] *,
+html.zh-dg-art [class*="CommentItem"] [class*="time"],
+html.zh-dg-art [class*="CommentItem"] [class*="time"] *,
+html.zh-dg-art [class*="CommentItem"] [class*="Time"],
+html.zh-dg-art [class*="CommentItem"] [class*="Time"] *{
+  color:#d0d0d0!important
+}
+html.zh-dg-art [class*="CommentItem"] [class*="hot"],
+html.zh-dg-art [class*="CommentItem"] [class*="hot"] *,
+html.zh-dg-art [class*="CommentItem"] [class*="Hot"],
+html.zh-dg-art [class*="CommentItem"] [class*="Hot"] *{
+  color:#e0a060!important
+}
+/* 头像悬停资料卡：跟文章页同一套暗色，避免白底浅字 */
+html.zh-dg-art .HoverCard,
+html.zh-dg-art [class*="HoverCard"],
+html.zh-dg-art .Popover-content,
+html.zh-dg-art [class*="Popover-content"],
+body.zh-dg-v2 .HoverCard,
+body.zh-dg-v2 [class*="HoverCard"]{
+  background:#1e1e1e!important;color:#ececec!important;
+  border-color:rgba(255,255,255,.14)!important;
+  box-shadow:0 16px 40px rgba(0,0,0,.55)!important
+}
+html.zh-dg-art .HoverCard div,
+html.zh-dg-art [class*="HoverCard"] div,
+html.zh-dg-art .Popover-content div,
+html.zh-dg-art [class*="Popover-content"] div,
+body.zh-dg-v2 .HoverCard div,
+body.zh-dg-v2 [class*="HoverCard"] div{
+  background-color:transparent!important;color:#e6e6e6!important
+}
+html.zh-dg-art .Popover-content [class*="name"],
+html.zh-dg-art .Popover-content [class*="Name"],
+html.zh-dg-art [class*="HoverCard"] [class*="name"],
+html.zh-dg-art [class*="HoverCard"] [class*="Name"],
+body.zh-dg-v2 [class*="HoverCard"] [class*="name"],
+body.zh-dg-v2 [class*="HoverCard"] [class*="Name"]{
+  color:#f7f7f7!important
+}
+html.zh-dg-art .Popover-content *,
+html.zh-dg-art [class*="HoverCard"] *,
+html.zh-dg-art [class*="Popover-content"] *,
+body.zh-dg-v2 [class*="HoverCard"] *{
+  color:#e8e8e8!important
+}
+html.zh-dg-art .Popover-content *:not(.Button--primary):not(img),
+html.zh-dg-art [class*="HoverCard"] *:not(.Button--primary):not(img),
+html.zh-dg-art [class*="Popover-content"] *:not(.Button--primary):not(img),
+body.zh-dg-v2 [class*="HoverCard"] *:not(.Button--primary):not(img){
+  background-color:transparent!important
+}
+html.zh-dg-art .Popover-content .Button--primary,
+html.zh-dg-art .Popover-content .Button--primary *,
+html.zh-dg-art [class*="HoverCard"] .Button--primary,
+html.zh-dg-art [class*="HoverCard"] .Button--primary *,
+html.zh-dg-art .Popover-content .FollowButton,
+html.zh-dg-art .Popover-content .FollowButton *{
+  color:#ecd9c8!important;background-color:var(--dg-br-solid)!important;border-color:var(--dg-br-solid)!important
+}
+html.zh-dg-art .Popover-content button:not(.Button--primary),
+html.zh-dg-art [class*="HoverCard"] button:not(.Button--primary),
+body.zh-dg-v2 [class*="HoverCard"] button:not(.Button--primary){
+  background:transparent!important;color:#f2f2f2!important;
+  border:1px solid rgba(255,255,255,.28)!important
+}
+/* 文章页 Q 藏图：收起图片和头像，原位留名称，悬停预览 */
+html.zh-dg-hide-imgs.zh-dg-art figure,
+html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-pair,
+html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-pair-cell{
+  float:none!important;clear:both!important;display:block!important;
+  width:auto!important;max-width:100%!important;height:auto!important;
+  margin:0.25em 0!important;shape-outside:none!important
+}
+html.zh-dg-hide-imgs.zh-dg-art img.Avatar,
+html.zh-dg-hide-imgs.zh-dg-art .Avatar img,
+html.zh-dg-hide-imgs.zh-dg-art [class*="Avatar"] img{
+  display:none!important
+}
+html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
+  display:inline-flex;position:relative;align-items:center;gap:6px;
+  margin:0.2em 0;padding:2px 8px;border-radius:6px;cursor:zoom-in;
+  background:#2a2a2a;color:#f0f0f0;border:1px solid rgba(255,255,255,.16);
+  font-size:13px;line-height:1.45;max-width:100%
+}
+html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-preview{
+  display:none;position:absolute;z-index:80;left:0;bottom:calc(100% + 6px);
+  padding:6px;background:#141414;border:1px solid rgba(255,255,255,.18);
+  border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.5)
+}
+html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name:hover .zh-dg-img-preview,
+html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name:focus-within .zh-dg-img-preview{display:block}
+html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-preview img{
+  display:block!important;width:auto!important;max-width:min(320px,70vw)!important;
+  max-height:220px!important;height:auto!important;float:none!important;margin:0!important
+}
+.zh-dg-img-name{display:none}
+${articleImageLayoutCss()}
+html.zh-dg-hide-imgs.zh-dg-art .RichContent-inner .RichText figure,
+html.zh-dg-hide-imgs.zh-dg-art .Post-RichText figure,
+html.zh-dg-hide-imgs.zh-dg-art .QuestionRichText .RichText figure,
+html.zh-dg-hide-imgs.zh-dg-art .PinItem .RichText figure{
+  float:none!important;clear:both!important;display:block!important;
+  width:auto!important;max-width:100%!important;height:auto!important;
+  margin:0.15em 0!important;shape-outside:none!important
+}
+html.zh-dg-hide-imgs.zh-dg-art .Post-RichTextContainer figure img.zh-dg-collapsed:not(.ztext-math):not(.Formula-image),
+html.zh-dg-hide-imgs.zh-dg-art .Post-RichText figure img.zh-dg-collapsed:not(.ztext-math):not(.Formula-image),
+html.zh-dg-hide-imgs.zh-dg-art .RichContent-inner figure img.zh-dg-collapsed:not(.ztext-math):not(.Formula-image),
+html.zh-dg-hide-imgs.zh-dg-art .RichContent-inner .RichText img.zh-dg-collapsed:not(.ztext-math):not(.Formula-image),
+html.zh-dg-hide-imgs.zh-dg-art .QuestionRichText figure img.zh-dg-collapsed:not(.ztext-math):not(.Formula-image),
+html.zh-dg-hide-imgs.zh-dg-art .PinItem .RichText figure img.zh-dg-collapsed:not(.ztext-math):not(.Formula-image),
+html.zh-dg-hide-imgs.zh-dg-art .PinItem .RichText img.zh-dg-collapsed:not(.ztext-math):not(.Formula-image),
+html.zh-dg-hide-imgs.zh-dg-art [class*="CommentItem"] img.zh-dg-collapsed,
+html.zh-dg-hide-imgs.zh-dg-art [class*="CommentContent"] img.zh-dg-collapsed,
+html.zh-dg-hide-imgs.zh-dg-art img.Avatar,
+html.zh-dg-hide-imgs.zh-dg-art .Avatar img,
+html.zh-dg-hide-imgs.zh-dg-art [class*="Avatar"] img:not(.zh-dg-preview-img){
+  display:none!important;width:0!important;height:0!important;margin:0!important
+}
+html.zh-dg-hide-imgs.zh-dg-art .Post-RichTextContainer figure .zh-dg-img-preview img.zh-dg-preview-img:not(.ztext-math):not(.Formula-image),
+html.zh-dg-hide-imgs.zh-dg-art .RichContent-inner .zh-dg-img-preview img.zh-dg-preview-img:not(.ztext-math):not(.Formula-image),
+html.zh-dg-hide-imgs.zh-dg-art .QuestionRichText .zh-dg-img-preview img.zh-dg-preview-img:not(.ztext-math):not(.Formula-image),
+html.zh-dg-hide-imgs.zh-dg-art .PinItem .zh-dg-img-preview img.zh-dg-preview-img:not(.ztext-math):not(.Formula-image),
+html.zh-dg-hide-imgs.zh-dg-art [class*="CommentItem"] .zh-dg-img-preview img.zh-dg-preview-img,
+html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name .zh-dg-img-preview img.zh-dg-preview-img{
+  display:block!important;width:auto!important;max-width:min(320px,70vw)!important;
+  max-height:220px!important;height:auto!important;float:none!important;margin:0!important
+}`;
 
   function injectCss() {
     if (injectCss._done) return;
@@ -4516,7 +4661,40 @@ ${articleImageLayoutCss()}`;
     try {
       localStorage.setItem(IMG_HIDE_KEY, on ? "1" : "0");
     } catch (_) {}
+    document.documentElement.classList.toggle("zh-dg-hide-imgs", !!on);
     document.body?.classList.toggle("zh-dg-hide-imgs", !!on);
+  }
+
+  function bindImgHideKey() {
+    if (bindImgHideKey.done) return;
+    bindImgHideKey.done = true;
+    window.addEventListener(
+      "keydown",
+      (ev) => {
+        const home = isHome() && bootUi._active;
+        const article = isArticlePage();
+        if (!home && !article) return;
+        if (ev.key !== "q" && ev.key !== "Q") return;
+        if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        const t = ev.target;
+        if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/i.test(t.tagName))) return;
+        ev.preventDefault();
+        if (ev.shiftKey) {
+          if (!home) return;
+          const next = cycleImgSat();
+          const label = next === 1 ? "原色 100%" : next === 0.5 ? "半饱和 50%" : "灰度 0%";
+          setStatus("图片饱和度：" + label + "（Shift+Q 切换）");
+          return;
+        }
+        const on = !getHideImgs();
+        setHideImgs(on);
+        if (article) layoutArticleImages();
+        const sat = getImgSat();
+        const satHint = sat === 1 ? "" : sat === 0.5 ? " · 半饱和" : " · 灰度";
+        setStatus(on ? "已隐藏图片（再按 Q 显示）" + satHint : "已显示图片" + satHint);
+      },
+      true
+    );
   }
 
   function applyImgSat(v) {
@@ -4550,6 +4728,7 @@ ${articleImageLayoutCss()}`;
 
   function isContentImage(img) {
     if (!img || img.tagName !== "IMG") return false;
+    if (img.classList.contains("zh-dg-preview-img") || img.closest(".zh-dg-img-preview")) return false;
     if (img.matches(".Avatar, .ztext-math, .Formula-image, [eeimg]")) return false;
     if (inArticleChrome(img)) return false;
     const cls = typeof img.className === "string" ? img.className : "";
@@ -4566,7 +4745,7 @@ ${articleImageLayoutCss()}`;
     const hinted = Number(img.getAttribute("width") || 0);
     if (hinted >= 160) return true;
     const parent = img.parentElement;
-    if (parent && /^(P|A|DIV|PICTURE)$/.test(parent.tagName) && !String(parent.textContent || "").trim()) return true;
+    if (parent && /^(P|A|DIV|PICTURE)$/.test(parent.tagName) && !textWithoutImageNames(parent)) return true;
     return false;
   }
 
@@ -4586,6 +4765,13 @@ ${articleImageLayoutCss()}`;
 
   function sourcePixelWidth(img) {
     return sourcePixelSize(img, "w");
+  }
+
+  function textWithoutImageNames(el) {
+    if (!el || el.nodeType !== 1) return "";
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll(".zh-dg-img-name, img, br, figcaption").forEach((n) => n.remove());
+    return String(clone.textContent || "").replace(/\s+/g, "");
   }
 
   function clearSized(el) {
@@ -4616,7 +4802,7 @@ ${articleImageLayoutCss()}`;
     if (!hasContentImage(node)) return false;
     if (node.matches("figure")) return [...node.querySelectorAll("img")].some(isContentImage);
     const clone = node.cloneNode(true);
-    clone.querySelectorAll("img, br, figcaption, noscript, picture, source, svg").forEach((n) => n.remove());
+    clone.querySelectorAll("img, br, figcaption, noscript, picture, source, svg, .zh-dg-img-name").forEach((n) => n.remove());
     clone.querySelectorAll("a").forEach((a) => {
       if (!String(a.textContent || "").trim()) a.remove();
     });
@@ -4929,6 +5115,73 @@ ${articleImageLayoutCss()}`;
     attributeFilter: ["src", "data-actualsrc", "data-original", "data-original-src"],
   };
 
+  function imagePreviewSrc(img) {
+    const original = img.getAttribute("data-original") || img.getAttribute("data-actualsrc") || img.getAttribute("data-original-src") || "";
+    if (original) return original;
+    return img.currentSrc || img.getAttribute("src") || "";
+  }
+
+  function readableImageLabel(text) {
+    const t = String(text || "").replace(/\s+/g, " ").trim();
+    if (!t || t.length > 28) return "";
+    if (/^(v2-|https?:|data:)/i.test(t)) return "";
+    if (/^[a-f0-9_-]{8,}$/i.test(t)) return "";
+    return t;
+  }
+
+  function imageShortName(img, index) {
+    const alt = readableImageLabel(img.getAttribute("alt"));
+    if (alt) return alt;
+    const cap = img.closest("figure")?.querySelector("figcaption");
+    const capText = readableImageLabel(cap?.textContent);
+    if (capText) return capText;
+    return "图片 " + index;
+  }
+
+  function isHideablePicture(img) {
+    if (!img || img.tagName !== "IMG" || img.classList.contains("zh-dg-preview-img")) return false;
+    if (img.closest(".zh-dg-img-preview, .Avatar, .ztext-math, .Formula, [data-eeimg='1'], .LinkCard, .RichText-LinkCard")) return false;
+    if (img.matches(".Avatar, .ztext-math, .Formula-image, [eeimg]")) return false;
+    if (isContentImage(img)) return true;
+    return !!img.closest(".Comments-container, .CommentList, .CommentItem, .CommentContent, [class*='CommentItem'], [class*='CommentContent']");
+  }
+
+  function ensureImageName(img, index) {
+    if (!isHideablePicture(img)) return;
+    img.classList.add("zh-dg-collapsed");
+    let label = img.previousElementSibling;
+    if (!label || !label.classList || !label.classList.contains("zh-dg-img-name")) {
+      label = document.createElement("span");
+      label.className = "zh-dg-img-name";
+      label.tabIndex = 0;
+      const text = document.createElement("span");
+      text.className = "zh-dg-img-name-text";
+      const preview = document.createElement("span");
+      preview.className = "zh-dg-img-preview";
+      const pv = document.createElement("img");
+      pv.className = "zh-dg-preview-img";
+      pv.alt = "";
+      preview.appendChild(pv);
+      label.append(text, preview);
+      img.insertAdjacentElement("beforebegin", label);
+    }
+    const text = label.querySelector(".zh-dg-img-name-text");
+    if (text) text.textContent = imageShortName(img, index);
+    const pv = label.querySelector(".zh-dg-img-preview img");
+    const src = imagePreviewSrc(img);
+    if (pv && src && pv.getAttribute("src") !== src) pv.setAttribute("src", src);
+  }
+
+  function ensureArticleImageNames() {
+    if (!isArticlePage()) return;
+    let n = 0;
+    document.querySelectorAll("img").forEach((img) => {
+      if (!isHideablePicture(img)) return;
+      n += 1;
+      ensureImageName(img, n);
+    });
+  }
+
   function layoutArticleImages() {
     if (!isArticlePage() || layoutArticleImages._lock) return;
     layoutArticleImages._lock = true;
@@ -4937,7 +5190,16 @@ ${articleImageLayoutCss()}`;
     try {
       forgetImgLayoutPref();
       removeImgLayoutControl();
-      articleRichRoots().forEach((root) => layoutAuto(root));
+      if (getHideImgs()) {
+        clearPairs(document);
+        document.querySelectorAll("figure, img").forEach((el) => {
+          if (el.closest(".zh-dg-img-preview")) return;
+          clearSized(el);
+        });
+      } else {
+        articleRichRoots().forEach((root) => layoutAuto(root));
+      }
+      ensureArticleImageNames();
     } finally {
       layoutArticleImages._lock = false;
       if (mo && document.documentElement) mo.observe(document.documentElement, IMG_OBS_OPTS);
@@ -5042,6 +5304,8 @@ ${articleImageLayoutCss()}`;
     document.body?.classList.add("zh-dg-article");
     forgetImgLayoutPref();
     removeImgLayoutControl();
+    setHideImgs(getHideImgs());
+    bindImgHideKey();
     scrubArticleExtras();
     if (!bootArticleUi._imgWatch && document.body) {
       bootArticleUi._imgWatch = true;
@@ -5124,30 +5388,7 @@ ${articleImageLayoutCss()}`;
         { passive: true }
       );
 
-      window.addEventListener(
-        "keydown",
-        (ev) => {
-          if (!isHome() || !bootUi._active) return;
-          if (ev.key !== "q" && ev.key !== "Q") return;
-          if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-          const t = ev.target;
-          if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/i.test(t.tagName))) return;
-          ev.preventDefault();
-          // Shift+Q：饱和度 1 → 0.5 → 0 轮转（与显隐独立，藏图时也记住）
-          if (ev.shiftKey) {
-            const next = cycleImgSat();
-            const label = next === 1 ? "原色 100%" : next === 0.5 ? "半饱和 50%" : "灰度 0%";
-            setStatus("图片饱和度：" + label + "（Shift+Q 切换）");
-            return;
-          }
-          const on = !getHideImgs();
-          setHideImgs(on);
-          const sat = getImgSat();
-          const satHint = sat === 1 ? "" : sat === 0.5 ? " · 半饱和" : " · 灰度";
-          setStatus(on ? "已隐藏图片（再按 Q 显示）" + satHint : "已显示图片" + satHint);
-        },
-        true
-      );
+      bindImgHideKey();
 
       window.addEventListener("resize", () => {
         if (!isHome() || !bootUi._active) return;
