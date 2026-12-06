@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.10
-// @description  去顶栏九宫格工具栏；文章页暗色全宽；评论与头像卡片提亮；藏图时图片名嵌进正文，悬停预览可滚轮缩放；藏图记忆；启动无闪
+// @version      3.6.11
+// @description  去顶栏九宫格工具栏；文章页暗色全宽；评论藏图只留小按钮；悬停预览可滚轮缩放；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
 // @supportURL   https://github.com/Elijah-Neverdie/zhihu-dark-grid/issues
@@ -1473,9 +1473,15 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-pair-cell{
   float:none!important;clear:none!important;shape-outside:none!important;
   width:auto!important;max-width:100%!important;height:auto!important;margin:0!important
 }
-html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-gone[data-zh-dg-gone]{
+html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-gone[data-zh-dg-gone],
+html.zh-dg-hide-imgs.zh-dg-art [class*="CommentItem"] .zh-dg-img-gone[data-zh-dg-gone],
+html.zh-dg-hide-imgs.zh-dg-art [class*="CommentContent"] .zh-dg-img-gone[data-zh-dg-gone],
+html.zh-dg-hide-imgs.zh-dg-art [class*="NestComment"] .zh-dg-img-gone[data-zh-dg-gone]{
   display:none!important;float:none!important;clear:none!important;width:0!important;height:0!important;
-  margin:0!important;padding:0!important;border:0!important;shape-outside:none!important;overflow:hidden!important
+  min-width:0!important;min-height:0!important;max-width:0!important;max-height:0!important;
+  margin:0!important;padding:0!important;border:0!important;border-radius:0!important;
+  background:none!important;background-image:none!important;
+  box-shadow:none!important;shape-outside:none!important;overflow:hidden!important
 }
 html.zh-dg-hide-imgs.zh-dg-art .Post-RichText img.zh-dg-collapsed:not(.ztext-math):not(.Formula-image):not(.zh-dg-pop-img),
 html.zh-dg-hide-imgs.zh-dg-art .Post-RichTextContainer figure img.zh-dg-collapsed:not(.ztext-math):not(.Formula-image):not(.zh-dg-pop-img),
@@ -1484,16 +1490,20 @@ html.zh-dg-hide-imgs.zh-dg-art .QuestionRichText img.zh-dg-collapsed:not(.ztext-
 html.zh-dg-hide-imgs.zh-dg-art .PinItem .RichText img.zh-dg-collapsed:not(.ztext-math):not(.Formula-image):not(.zh-dg-pop-img),
 html.zh-dg-hide-imgs.zh-dg-art [class*="CommentItem"] img.zh-dg-collapsed,
 html.zh-dg-hide-imgs.zh-dg-art [class*="CommentContent"] img.zh-dg-collapsed,
+html.zh-dg-hide-imgs.zh-dg-art [class*="NestComment"] img.zh-dg-collapsed,
+html.zh-dg-hide-imgs.zh-dg-art [class*="Comment"] img.zh-dg-collapsed:not(.zh-dg-pop-img),
 html.zh-dg-hide-imgs.zh-dg-art img.Avatar,
 html.zh-dg-hide-imgs.zh-dg-art .Avatar img,
 html.zh-dg-hide-imgs.zh-dg-art [class*="Avatar"] img:not(.zh-dg-pop-img){
   display:none!important;width:0!important;height:0!important;margin:0!important;pointer-events:none!important
 }
 html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
-  display:inline!important;position:static!important;float:none!important;
+  display:inline-block!important;position:static!important;float:none!important;
+  width:auto!important;max-width:max-content!important;height:auto!important;min-height:0!important;
   margin:0 0.2em!important;padding:0 0.2em!important;border-radius:4px;cursor:zoom-in;
-  background:#2a2a2a;color:#f3f3f3;border:1px solid rgba(255,255,255,.16);
-  font-size:inherit;line-height:inherit;vertical-align:baseline;pointer-events:auto;white-space:nowrap
+  background:#2a2a2a!important;color:#f3f3f3!important;border:1px solid rgba(255,255,255,.16);
+  font-size:inherit;line-height:inherit;vertical-align:baseline;pointer-events:auto;white-space:nowrap;
+  box-shadow:none!important
 }
 #zh-dg-img-pop{
   display:none;position:fixed;z-index:2147483646;left:50%;top:50%;transform:translate(-50%,-50%);
@@ -5127,11 +5137,35 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     if (img.closest(".zh-dg-img-preview, .zh-dg-img-pop, .Avatar, .ztext-math, .Formula, [data-eeimg='1'], .LinkCard, .RichText-LinkCard")) return false;
     if (img.matches(".Avatar, .ztext-math, .Formula-image, [eeimg]")) return false;
     if (isContentImage(img)) return true;
-    return !!img.closest(".Comments-container, .CommentList, .CommentItem, .CommentContent, [class*='CommentItem'], [class*='CommentContent']");
+    return !!img.closest(".Comments-container, .CommentList, .CommentItem, .CommentContent, [class*='CommentItem'], [class*='CommentContent'], [class*='NestComment']");
   }
 
   function inCommentImage(img) {
-    return !!img.closest(".Comments-container, .CommentList, .CommentItem, .CommentContent, [class*='CommentItem'], [class*='CommentContent']");
+    return !!img.closest(".Comments-container, .CommentList, .CommentItem, .CommentContent, [class*='CommentItem'], [class*='CommentContent'], [class*='NestComment']");
+  }
+
+  function isCommentRoot(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const cls = typeof el.className === "string" ? el.className : "";
+    return /CommentItem|CommentContent|Comments-container|CommentList|NestComment|CommentTopbar/.test(cls);
+  }
+
+  function commentImageCard(img) {
+    let el = img;
+    while (el.parentElement) {
+      const parent = el.parentElement;
+      if (!parent || parent === document.body || isCommentRoot(parent)) break;
+      if (textWithoutImageNames(parent)) break;
+      const holdsOther = [...parent.children].some((child) => {
+        if (child === el || child.classList.contains("zh-dg-img-name") || child.classList.contains("zh-dg-img-gone")) return false;
+        if (child.matches("img, picture, figure, br, source, noscript, svg")) return false;
+        if (!textWithoutImageNames(child)) return false;
+        return true;
+      });
+      if (holdsOther) break;
+      el = parent;
+    }
+    return el;
   }
 
   function ensureImgId(img) {
@@ -5243,8 +5277,18 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     };
 
     if (inCommentImage(img)) {
-      const slot = slotOf(img);
-      if (slot.parentElement && !samePlace(label, slot.parentElement, slot)) slot.parentElement.insertBefore(label, slot);
+      const card = commentImageCard(img);
+      if (card && card !== img && card.parentElement && !isCommentRoot(card)) {
+        if (!samePlace(label, card.parentElement, card)) card.parentElement.insertBefore(label, card);
+        if (!card.classList.contains("zh-dg-img-gone")) {
+          clearSized(card);
+          card.classList.add("zh-dg-img-gone");
+          card.setAttribute("data-zh-dg-gone", "1");
+        }
+      } else {
+        const slot = slotOf(img);
+        if (slot.parentElement && !samePlace(label, slot.parentElement, slot)) slot.parentElement.insertBefore(label, slot);
+      }
       return;
     }
 
