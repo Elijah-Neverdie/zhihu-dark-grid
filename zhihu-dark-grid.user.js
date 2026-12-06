@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.9
-// @description  去顶栏九宫格工具栏；文章页暗色全宽；评论与头像卡片提亮；藏图时图片名嵌进正文，悬停在页面中央完整预览；藏图记忆；启动无闪
+// @version      3.6.10
+// @description  去顶栏九宫格工具栏；文章页暗色全宽；评论与头像卡片提亮；藏图时图片名嵌进正文，悬停预览可滚轮缩放；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
 // @supportURL   https://github.com/Elijah-Neverdie/zhihu-dark-grid/issues
@@ -5279,9 +5279,44 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     });
   }
 
+  let previewZoomPct = 100;
+  let previewFor = null;
+
   function hideImagePreview() {
     const pop = document.getElementById("zh-dg-img-pop");
     if (pop) pop.style.display = "none";
+    previewZoomPct = 100;
+    previewFor = null;
+  }
+
+  function previewBaseSize(label) {
+    const pop = document.getElementById("zh-dg-img-pop");
+    const pv = pop && pop.querySelector("img");
+    const iw = Number(label.getAttribute("data-zh-w")) || (pv && pv.naturalWidth) || 0;
+    const ih = Number(label.getAttribute("data-zh-h")) || (pv && pv.naturalHeight) || 0;
+    if (!(iw > 1) || !(ih > 1)) return null;
+    const fit = Math.min(1, (window.innerWidth * 0.5) / iw, (window.innerHeight * 0.5) / ih);
+    return { w: iw * fit, h: ih * fit };
+  }
+
+  function applyPreviewZoom(label) {
+    const base = label && previewBaseSize(label);
+    const pop = document.getElementById("zh-dg-img-pop");
+    const pv = pop && pop.querySelector("img");
+    if (!base || !pv) return;
+    let w = base.w * (previewZoomPct / 100);
+    let h = base.h * (previewZoomPct / 100);
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = document.documentElement.clientHeight || window.innerHeight;
+    const cap = Math.min(1, vw / w, vh / h);
+    w = Math.max(1, Math.round(w * cap));
+    h = Math.max(1, Math.round(h * cap));
+    const ws = w + "px";
+    const hs = h + "px";
+    pv.style.setProperty("width", ws, "important");
+    pv.style.setProperty("height", hs, "important");
+    pv.style.setProperty("max-width", ws, "important");
+    pv.style.setProperty("max-height", hs, "important");
   }
 
   function ensurePreviewPopover() {
@@ -5303,10 +5338,22 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     if (!src) return;
     const pop = ensurePreviewPopover();
     const pv = pop.querySelector("img");
+    if (previewFor !== label) {
+      previewZoomPct = 100;
+      previewFor = label;
+    }
     if (pv.getAttribute("src") !== src) pv.setAttribute("src", src);
-    pv.style.removeProperty("width");
-    pv.style.removeProperty("height");
     pop.style.display = "block";
+    applyPreviewZoom(label);
+    if (!previewBaseSize(label)) {
+      pv.addEventListener(
+        "load",
+        () => {
+          if (previewFor === label) applyPreviewZoom(label);
+        },
+        { once: true }
+      );
+    }
   }
 
   function bindImagePreview() {
@@ -5340,6 +5387,25 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     });
     document.addEventListener("focusout", (ev) => {
       if (labelOf(ev.target)) hideImagePreview();
+    });
+    document.addEventListener(
+      "wheel",
+      (ev) => {
+        const label = labelOf(ev.target);
+        if (!label || previewFor !== label) return;
+        const pop = document.getElementById("zh-dg-img-pop");
+        if (!pop || pop.style.display === "none") return;
+        if (!ev.deltaY) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const dir = ev.deltaY < 0 ? 1 : -1;
+        previewZoomPct = Math.min(200, Math.max(25, previewZoomPct + dir * 5));
+        applyPreviewZoom(label);
+      },
+      { capture: true, passive: false }
+    );
+    window.addEventListener("resize", () => {
+      if (previewFor && getHideImgs()) applyPreviewZoom(previewFor);
     });
   }
 
