@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.8
-// @description  去顶栏九宫格工具栏；文章页暗色全宽；评论与头像卡片提亮；藏图时图片名嵌进正文并可按原图预览；藏图记忆；启动无闪
+// @version      3.6.9
+// @description  去顶栏九宫格工具栏；文章页暗色全宽；评论与头像卡片提亮；藏图时图片名嵌进正文，悬停在页面中央完整预览；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
 // @supportURL   https://github.com/Elijah-Neverdie/zhihu-dark-grid/issues
@@ -1496,12 +1496,14 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
   font-size:inherit;line-height:inherit;vertical-align:baseline;pointer-events:auto;white-space:nowrap
 }
 #zh-dg-img-pop{
-  display:none;position:fixed;z-index:2147483646;margin:0;padding:0;border:0;
-  background:transparent;box-shadow:0 12px 32px rgba(0,0,0,.55);pointer-events:none;line-height:0
+  display:none;position:fixed;z-index:2147483646;left:50%;top:50%;transform:translate(-50%,-50%);
+  margin:0;padding:0;border:0;background:transparent;box-shadow:0 12px 32px rgba(0,0,0,.55);
+  pointer-events:none;line-height:0
 }
 #zh-dg-img-pop .zh-dg-pop-img{
-  display:block!important;max-width:none!important;max-height:none!important;
-  float:none!important;margin:0!important;object-fit:fill
+  display:block!important;width:auto!important;height:auto!important;
+  max-width:50vw!important;max-height:50vh!important;
+  float:none!important;margin:0!important;object-fit:contain
 }`;
 
   function injectCss() {
@@ -5295,28 +5297,16 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     return pop;
   }
 
-  function placeImagePreview(x, y) {
-    const pop = document.getElementById("zh-dg-img-pop");
-    if (!pop || pop.style.display === "none") return;
-    pop.style.left = x - 20 + "px";
-    pop.style.top = y - 20 + "px";
-  }
-
-  function showImagePreview(label, x, y) {
+  function showImagePreview(label) {
     if (!label || !getHideImgs() || !isArticlePage()) return;
     const src = label.getAttribute("data-zh-src");
     if (!src) return;
     const pop = ensurePreviewPopover();
     const pv = pop.querySelector("img");
     if (pv.getAttribute("src") !== src) pv.setAttribute("src", src);
-    const w = Number(label.getAttribute("data-zh-w")) || 0;
-    const h = Number(label.getAttribute("data-zh-h")) || 0;
-    if (w > 1) pv.style.setProperty("width", w + "px", "important");
-    else pv.style.removeProperty("width");
-    if (h > 1) pv.style.setProperty("height", h + "px", "important");
-    else pv.style.removeProperty("height");
+    pv.style.removeProperty("width");
+    pv.style.removeProperty("height");
     pop.style.display = "block";
-    placeImagePreview(x, y);
   }
 
   function bindImagePreview() {
@@ -5328,16 +5318,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       (ev) => {
         const label = labelOf(ev.target);
         if (!label) return;
-        showImagePreview(label, ev.clientX, ev.clientY);
-      },
-      true
-    );
-    document.addEventListener(
-      "mousemove",
-      (ev) => {
-        const label = labelOf(ev.target);
-        if (!label) return;
-        placeImagePreview(ev.clientX, ev.clientY);
+        showImagePreview(label);
       },
       true
     );
@@ -5355,8 +5336,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     document.addEventListener("focusin", (ev) => {
       const label = labelOf(ev.target);
       if (!label) return;
-      const rect = label.getBoundingClientRect();
-      showImagePreview(label, rect.left + 20, rect.top + 20);
+      showImagePreview(label);
     });
     document.addEventListener("focusout", (ev) => {
       if (labelOf(ev.target)) hideImagePreview();
