@@ -393,8 +393,9 @@ ${join(roots, imgTail)}{
 }
 html.zh-dg-art .zh-dg-img-pair{
   display:flex;align-items:flex-start;justify-content:flex-start;gap:${IMG_PAIR_GAP}px;
-  width:100%;clear:both;box-sizing:border-box;margin:0.45em 0 0.9em;float:none!important
+  width:100%;clear:both;box-sizing:border-box;margin:0.45em 0 0.35em;float:none!important
 }
+html.zh-dg-art .zh-dg-img-pair-after{display:block;clear:both;width:100%;margin:0.35em 0 0.8em}
 html.zh-dg-art .zh-dg-img-pair-cell{flex:0 0 auto;min-width:0;max-width:100%}
 ${join(roots, ".zh-dg-img-pair figure")}{
   float:none!important;clear:none!important;shape-outside:none!important;
@@ -4682,12 +4683,18 @@ ${articleImageLayoutCss()}`;
   function unwrapPair(pair) {
     const parent = pair.parentNode;
     if (!parent) return;
+    const after = pair.nextElementSibling && pair.nextElementSibling.classList.contains("zh-dg-img-pair-after") ? pair.nextElementSibling : null;
+    const cells = [...pair.querySelectorAll(":scope > .zh-dg-img-pair-cell")];
     const frag = document.createDocumentFragment();
-    pair.querySelectorAll(":scope > .zh-dg-img-pair-cell").forEach((cell) => {
-      while (cell.firstChild) frag.appendChild(cell.firstChild);
-    });
+    const aKids = cells[0] ? [...cells[0].childNodes] : [];
+    const bKids = cells[1] ? [...cells[1].childNodes] : [];
+    const mid = after ? [...after.childNodes] : [];
+    aKids.forEach((node) => frag.appendChild(node));
+    mid.forEach((node) => frag.appendChild(node));
+    bKids.forEach((node) => frag.appendChild(node));
     parent.insertBefore(frag, pair);
     pair.remove();
+    after?.remove();
   }
 
   function clearPairs(scope) {
@@ -4697,14 +4704,58 @@ ${articleImageLayoutCss()}`;
 
   function flattenPairs(root) {
     const out = [];
-    root.childNodes.forEach((node) => {
+    const kids = [...root.childNodes];
+    for (let i = 0; i < kids.length; i += 1) {
+      const node = kids[i];
       if (node.nodeType === 1 && node.hasAttribute("data-zh-dg-pair")) {
-        node.querySelectorAll(":scope > .zh-dg-img-pair-cell").forEach((cell) => {
-          cell.childNodes.forEach((child) => out.push(child));
-        });
+        const cells = [...node.querySelectorAll(":scope > .zh-dg-img-pair-cell")];
+        const aKids = cells[0] ? [...cells[0].childNodes] : [];
+        const bKids = cells[1] ? [...cells[1].childNodes] : [];
+        const after = kids[i + 1];
+        const mid = after && after.nodeType === 1 && after.classList.contains("zh-dg-img-pair-after") ? [...after.childNodes] : [];
+        aKids.forEach((child) => out.push(child));
+        mid.forEach((child) => out.push(child));
+        bKids.forEach((child) => out.push(child));
+        if (after && after.nodeType === 1 && after.classList.contains("zh-dg-img-pair-after")) i += 1;
       } else out.push(node);
-    });
+    }
     return out;
+  }
+
+  function wrapPx(size, contentW) {
+    if (!(size.w > 0)) return contentW;
+    if (size.w > contentW / 2) return Math.min(size.w, (contentW * 2) / 3);
+    return Math.min(size.w, contentW);
+  }
+
+  function isPlainTextBlock(node) {
+    if (!node || node.nodeType !== 1) return false;
+    const ns = node.namespaceURI || "";
+    if (ns === "http://www.w3.org/2000/svg" || ns === "http://www.w3.org/1998/Math/MathML") return false;
+    if (/^(hr|img|svg|math|video|iframe|audio|canvas|embed|object|picture|table|input)$/.test((node.localName || "").toLowerCase())) return false;
+    if (node.querySelector("img, svg, math, video, iframe, audio, canvas, embed, object, hr, picture, table")) return false;
+    return true;
+  }
+
+  // 夹在两图之间的文字如果只够排在第一张右侧，第二张会贴在第一张下面，看起来仍是连续图片。
+  function textFitsBeside(text, size, contentW, root) {
+    const dispW = wrapPx(size, contentW);
+    const dispH = size.w > 1 && size.h > 1 ? dispW * (size.h / size.w) : dispW * 0.62;
+    let fontPx = 17;
+    let lineH = fontPx * 1.85;
+    if (root) {
+      const cs = getComputedStyle(root);
+      const parsed = parseFloat(cs.fontSize);
+      if (parsed > 0) fontPx = parsed;
+      const parsedLine = parseFloat(cs.lineHeight);
+      lineH = parsedLine > 0 ? parsedLine : fontPx * 1.85;
+    }
+    const side = contentW - dispW - fontPx * 1.15;
+    if (side < fontPx * 4) return false;
+    const clean = String(text || "").replace(/\s+/g, "");
+    if (!clean) return true;
+    const lines = Math.ceil(clean.length / Math.max(1, side / fontPx));
+    return lines * lineH <= dispH + lineH * 0.35;
   }
 
   function pairWidths(aSize, bSize, contentW) {
@@ -4769,23 +4820,53 @@ ${articleImageLayoutCss()}`;
     return pair;
   }
 
+  function placeAfterPair(pair, between) {
+    if (!pair || !between.length) return;
+    let after = pair.nextElementSibling;
+    if (!after || !after.classList.contains("zh-dg-img-pair-after")) {
+      after = document.createElement("div");
+      after.className = "zh-dg-img-pair-after";
+      pair.parentNode.insertBefore(after, pair.nextSibling);
+    }
+    between.forEach((node) => after.appendChild(node));
+  }
+
   function layoutSequence(root) {
     const contentW = root.clientWidth || root.getBoundingClientRect().width;
     if (!(contentW > 40)) return;
     const nodes = flattenPairs(root);
     const half = contentW / 2;
     const twoThirds = contentW * (2 / 3);
-    const plan = [];
+    const figureAt = [];
     for (let i = 0; i < nodes.length; i += 1) {
+      if (nodes[i].nodeType === 1 && isLayoutFigure(nodes[i])) figureAt.push(i);
+    }
+    const consumed = new Set();
+    const plan = [];
+    for (let f = 0; f < figureAt.length; f += 1) {
+      const i = figureAt[f];
       const node = nodes[i];
-      if (!(node.nodeType === 1 && isLayoutFigure(node))) continue;
+      if (consumed.has(node)) continue;
       const size = blockPixelSize(node);
-      const follow = nextAfter(nodes, i);
-      if (size.w > half && follow.kind === "image") {
-        plan.push({ type: "pair", a: node, b: follow.node, widths: pairWidths(size, blockPixelSize(follow.node), contentW) });
-        i = follow.index;
-        continue;
+      const nextAt = f + 1 < figureAt.length ? figureAt[f + 1] : -1;
+      if (nextAt >= 0 && size.w > half) {
+        const between = nodes.slice(i + 1, nextAt);
+        const meaningful = between.filter((item) => !isSkippableGap(item));
+        const textual = meaningful.every(isPlainTextBlock);
+        const text = meaningful.map((item) => item.textContent || "").join("");
+        if (!meaningful.length || (textual && textFitsBeside(text, size, contentW, root))) {
+          plan.push({
+            type: "pair",
+            a: node,
+            b: nodes[nextAt],
+            between,
+            widths: pairWidths(size, blockPixelSize(nodes[nextAt]), contentW),
+          });
+          consumed.add(nodes[nextAt]);
+          continue;
+        }
       }
+      const follow = nextAfter(nodes, i);
       if (size.w > half && follow.kind === "text") {
         plan.push({ type: "wide", node, px: Math.min(size.w || twoThirds, twoThirds) });
         continue;
@@ -4803,7 +4884,9 @@ ${articleImageLayoutCss()}`;
     if (!samePairs) {
       existing.slice().reverse().forEach(unwrapPair);
       plan.forEach((item) => {
-        if (item.type === "pair") mountPair(item.a, item.b, item.widths);
+        if (item.type !== "pair") return;
+        const pair = mountPair(item.a, item.b, item.widths);
+        placeAfterPair(pair, item.between || []);
       });
     } else {
       wanted.forEach((item, idx) => {
@@ -4820,7 +4903,7 @@ ${articleImageLayoutCss()}`;
   function layoutAuto(root) {
     layoutSequence(root);
     [...root.children].forEach((child) => {
-      if (child.hasAttribute("data-zh-dg-pair") || isLayoutFigure(child)) return;
+      if (child.hasAttribute("data-zh-dg-pair") || child.classList.contains("zh-dg-img-pair-after") || isLayoutFigure(child)) return;
       if (child.matches("div, blockquote, ul, ol, li") && child.querySelector("figure, img.origin_image, img.content_image, img.ztext-gif, img.zh-lightbox-thumb")) {
         layoutSequence(child);
       }
