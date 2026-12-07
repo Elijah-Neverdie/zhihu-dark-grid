@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.12
+// @version      3.6.13
 // @description  去顶栏九宫格工具栏；文章页暗色全宽；评论藏图只留小按钮；悬停预览可滚轮缩放；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
@@ -1340,7 +1340,9 @@ html.zh-dg-art .QuestionHeader-footer-inner{
 }
 html.zh-dg-art .QuestionHeader-footer{background:#1b1b1b!important;margin:0 calc(-1 * clamp(12px,3vw,56px))!important;padding:0 clamp(12px,3vw,56px)!important;box-sizing:border-box!important}
 html.zh-dg-art .QuestionHeader-main{flex:1 1 auto!important;width:auto!important;max-width:none!important}
-html.zh-dg-art .QuestionHeader-footer-main{width:auto!important;max-width:none!important}
+html.zh-dg-art .QuestionHeader-footer-main{
+  width:auto!important;max-width:none!important;zoom:.75
+}
 html.zh-dg-art .QuestionHeader-title,html.zh-dg-art h1.QuestionHeader-title{
   color:#8a8a8a!important;font-size:16px!important;line-height:1.45!important;font-weight:600!important
 }
@@ -1453,15 +1455,56 @@ html.zh-dg-art .Modal-wrapper,
 html.zh-dg-art [class*="Modal-wrapper"],
 html.zh-dg-art .Modal-backdrop,
 html.zh-dg-art [class*="Modal-backdrop"]{background:rgba(0,0,0,.78)!important}
+/* 圆角外缘父壳必须透明，避免白角露边 */
+html.zh-dg-art div:has(> .Modal-content),
+html.zh-dg-art div:has(> [class*="Modal-content"]),
+body.zh-dg-v2 div:has(> .Modal-content),
+body.zh-dg-v2 div:has(> [class*="Modal-content"]){
+  background:transparent!important;background-color:transparent!important;background-image:none!important;
+  border:0!important;outline:0!important;box-shadow:none!important;
+  border-radius:12px!important;overflow:hidden!important;clip-path:inset(0 round 12px)!important
+}
 html.zh-dg-art .Modal-inner,
 html.zh-dg-art [class*="Modal-inner"],
 html.zh-dg-art .Modal-content,
 html.zh-dg-art [class*="Modal-content"],
-html.zh-dg-art .zh-dg-comment-overlay{
+html.zh-dg-art .zh-dg-comment-overlay,
+body.zh-dg-v2 .Modal-content,
+body.zh-dg-v2 [class*="Modal-content"]{
   background:#2a2a2a!important;background-color:#2a2a2a!important;color:#ececec!important;
-  border:1px solid rgba(255,255,255,.12)!important;box-shadow:0 20px 56px rgba(0,0,0,.72)!important;
-  border-radius:12px!important;overflow:hidden!important
+  border:0!important;outline:0!important;box-shadow:0 20px 56px rgba(0,0,0,.72)!important;
+  border-radius:12px!important;overflow:hidden!important;clip-path:inset(0 round 12px)!important
 }
+/* 评论更紧凑 + 回复入口收成信息行右侧芯片 */
+html.zh-dg-art .Modal-content .CommentContent,
+html.zh-dg-art [class*="Modal-content"] .CommentContent,
+html.zh-dg-art .zh-dg-comment-overlay .CommentContent,
+html.zh-dg-art .Comments-container .CommentContent,
+html.zh-dg-art [class*="Comments-container"] .CommentContent{
+  line-height:1.35!important;margin:2px 0 0!important;padding:0!important
+}
+html.zh-dg-art .Modal-content .CommentContent + div,
+html.zh-dg-art [class*="Modal-content"] .CommentContent + div,
+html.zh-dg-art .zh-dg-comment-overlay .CommentContent + div,
+html.zh-dg-art .Comments-container .CommentContent + div{
+  margin-top:2px!important;padding-top:0!important;padding-bottom:0!important
+}
+html.zh-dg-art .zh-dg-comment-block{margin:0 0 6px!important;padding:0 12px!important}
+html.zh-dg-art .zh-dg-reply-expand-src{display:none!important}
+html.zh-dg-art .zh-dg-comment-meta{
+  display:flex!important;align-items:center!important;justify-content:flex-start!important;
+  flex-wrap:nowrap!important;gap:6px!important;margin:0!important;padding:0!important;min-height:0!important
+}
+html.zh-dg-art .Modal-content button.zh-dg-reply-chip,
+html.zh-dg-art [class*="Modal-content"] button.zh-dg-reply-chip,
+html.zh-dg-art .zh-dg-comment-overlay button.zh-dg-reply-chip,
+html.zh-dg-art .zh-dg-reply-chip{
+  margin-left:auto!important;flex:0 0 auto!important;border:0!important;background:transparent!important;
+  color:#c2a58b!important;font-size:12px!important;line-height:1.2!important;padding:0 2px!important;
+  cursor:pointer!important;box-shadow:none!important;opacity:1!important
+}
+html.zh-dg-art .Modal-content button.zh-dg-reply-chip:hover,
+html.zh-dg-art .zh-dg-reply-chip:hover{color:#ecd9c8!important}
 html.zh-dg-art .Modal-content > *,
 html.zh-dg-art [class*="Modal-content"] > *,
 html.zh-dg-art .Modal-content div,
@@ -2798,17 +2841,26 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
   function clearModalShellBg(wrapper, panel) {
     if (!wrapper || !panel) return;
     let node = panel.parentElement;
+    let first = true;
     while (node && node !== wrapper) {
       node.style.setProperty("background", "transparent", "important");
       node.style.setProperty("background-color", "transparent", "important");
       node.style.setProperty("background-image", "none", "important");
       node.style.setProperty("box-shadow", "none", "important");
       node.style.setProperty("border", "none", "important");
-      node.style.setProperty("border-radius", "0", "important");
+      // 紧贴面板的父壳保持同样圆角并裁切，避免白角；更外层再摊平
+      if (first) {
+        node.style.setProperty("border-radius", "12px", "important");
+        node.style.setProperty("overflow", "hidden", "important");
+        first = false;
+      } else {
+        node.style.setProperty("border-radius", "0", "important");
+      }
       node = node.parentElement;
     }
     panel.classList.add("zh-dg-comment-overlay");
-    panel.style.setProperty("background", "var(--dg-overlay)", "important");
+    panel.style.setProperty("background", "#2a2a2a", "important");
+    panel.style.setProperty("background-color", "#2a2a2a", "important");
     panel.style.setProperty("color", "var(--dg-overlay-body)", "important");
     panel.style.setProperty("border-radius", "12px", "important");
     panel.style.setProperty("overflow", "hidden", "important");
@@ -2840,6 +2892,23 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       panel.style.setProperty("background", "#2a2a2a", "important");
       panel.style.setProperty("background-color", "#2a2a2a", "important");
       panel.style.setProperty("color", "#ececec", "important");
+      panel.style.setProperty("border-radius", "12px", "important");
+      panel.style.setProperty("overflow", "hidden", "important");
+      panel.style.setProperty("clip-path", "inset(0 round 12px)", "important");
+      const shell = panel.parentElement;
+      if (shell) {
+        shell.style.setProperty("background", "transparent", "important");
+        shell.style.setProperty("background-color", "transparent", "important");
+        shell.style.setProperty("background-image", "none", "important");
+        shell.style.setProperty("border-radius", "12px", "important");
+        shell.style.setProperty("overflow", "hidden", "important");
+        shell.style.setProperty("clip-path", "inset(0 round 12px)", "important");
+        shell.style.setProperty("box-shadow", "none", "important");
+        shell.style.setProperty("border", "none", "important");
+        shell.style.setProperty("outline", "none", "important");
+      }
+      panel.style.setProperty("border", "none", "important");
+      panel.style.setProperty("outline", "none", "important");
       panel.querySelectorAll("div, section, header, form, aside").forEach((el) => {
         let st;
         try {
@@ -2856,6 +2925,68 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
         }
       });
       paintOverlaySurfaces(panel);
+      compactReplyExpanders(panel);
+    });
+  }
+
+  function compactReplyExpanders(root) {
+    const scope = root && root.querySelectorAll ? root : document;
+    scope.querySelectorAll("button").forEach((btn) => {
+      if (btn.dataset.zhDgReplyCompact === "1") {
+        const m = String(btn.textContent || "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .match(/^(?:展开其他|查看全部)\s*(\d+)\s*条回复/);
+        const chip = btn._zhDgChip;
+        if (chip) {
+          if (m) chip.textContent = m[1] + "▽";
+          else if (/收起/.test(btn.textContent || "")) chip.textContent = "收起";
+        }
+        return;
+      }
+      const raw = String(btn.textContent || "").replace(/\s+/g, " ").trim();
+      const m = raw.match(/^(?:展开其他|查看全部)\s*(\d+)\s*条回复/);
+      if (!m) return;
+      const main = btn.previousElementSibling;
+      if (!main) return;
+      const meta =
+        [...main.querySelectorAll("div")].find((d) => {
+          const t = (d.textContent || "").trim();
+          return (
+            d.querySelector("button") &&
+            (/\d{4}-\d{2}-\d{2}/.test(t) || /^\d{1,2}-\d{1,2}/.test(t) || /热评|回复/.test(t)) &&
+            t.length < 80
+          );
+        }) || main.querySelector(".CommentContent + div");
+      if (!meta) return;
+      btn.dataset.zhDgReplyCompact = "1";
+      btn.classList.add("zh-dg-reply-expand-src");
+      const block = btn.parentElement;
+      if (block) block.classList.add("zh-dg-comment-block");
+      meta.classList.add("zh-dg-comment-meta");
+      if (!meta.querySelector(":scope > .zh-dg-reply-chip")) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "zh-dg-reply-chip";
+        chip.textContent = m[1] + "▽";
+        chip.style.setProperty("color", "#c2a58b", "important");
+        chip.style.setProperty("background", "transparent", "important");
+        chip.style.setProperty("border", "0", "important");
+        chip.style.setProperty("margin-left", "auto", "important");
+        chip.style.setProperty("font-size", "12px", "important");
+        chip.style.setProperty("cursor", "pointer", "important");
+        chip.addEventListener(
+          "click",
+          (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            btn.click();
+          },
+          true
+        );
+        meta.appendChild(chip);
+        btn._zhDgChip = chip;
+      }
     });
   }
 
@@ -3090,6 +3221,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
           ".Modal-wrapper .Modal-content, .Modal-wrapper [class*='Modal-content'], .Modal-wrapper .Modal-content > div, .AnswerFormPortalContainer, [class*='AnswerForm'], .Editable-toolbar, [class*='Editable-toolbar']"
         )
         .forEach(paintOverlaySurfaces);
+      compactReplyExpanders(document);
     } catch (_) {}
   }
 
