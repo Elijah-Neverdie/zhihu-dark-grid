@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.13
+// @version      3.6.14
 // @description  去顶栏九宫格工具栏；文章页暗色全宽；评论藏图只留小按钮；悬停预览可滚轮缩放；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
@@ -1450,6 +1450,26 @@ html.zh-dg-art [class*="CommentBox"] .Editable,
 html.zh-dg-art [class*="CommentBox"] textarea{
   background:#232323!important;color:#ececec!important;border-color:rgba(176,137,104,.28)!important;caret-color:#c2a58b!important
 }
+/* 评论区悬浮输入条：外框/底板暗色，内层输入框保持可读 */
+html.zh-dg-art .Comments-container div:has(.InputLike),
+html.zh-dg-art .Comments-container div:has(.Editable),
+html.zh-dg-art [class*="Comments-container"] div:has(.InputLike),
+html.zh-dg-art [class*="Comments-container"] div:has(.Editable),
+html.zh-dg-art .RichContent div:has(.InputLike),
+html.zh-dg-art .ContentItem div:has(.InputLike),
+html.zh-dg-art .AnswerItem div:has(.InputLike),
+html.zh-dg-art div:has(> .InputLike.Editable),
+html.zh-dg-art .zh-dg-comment-composer{
+  background:#1e1e1e!important;background-color:#1e1e1e!important;background-image:none!important;
+  border-color:rgba(255,255,255,.08)!important;box-shadow:none!important
+}
+html.zh-dg-art .zh-dg-comment-composer .InputLike,
+html.zh-dg-art .zh-dg-comment-composer .Editable,
+html.zh-dg-art .zh-dg-comment-composer textarea,
+html.zh-dg-art .Comments-container div:has(.InputLike) .InputLike,
+html.zh-dg-art .Comments-container div:has(.Editable) .Editable{
+  background:#232323!important;color:#ececec!important;border-color:rgba(176,137,104,.28)!important
+}
 /* 中央评论弹层：不依赖 Modal-wrapper 祖先（部分场景内容面板独立定位） */
 html.zh-dg-art .Modal-wrapper,
 html.zh-dg-art [class*="Modal-wrapper"],
@@ -1472,8 +1492,9 @@ html.zh-dg-art .zh-dg-comment-overlay,
 body.zh-dg-v2 .Modal-content,
 body.zh-dg-v2 [class*="Modal-content"]{
   background:#2a2a2a!important;background-color:#2a2a2a!important;color:#ececec!important;
-  border:0!important;outline:0!important;box-shadow:0 20px 56px rgba(0,0,0,.72)!important;
-  border-radius:12px!important;overflow:hidden!important;clip-path:inset(0 round 12px)!important
+  border:0!important;outline:0!important;box-shadow:0 18px 48px rgba(0,0,0,.88)!important;
+  border-radius:12px!important;overflow:hidden!important;clip-path:inset(0 round 12px)!important;
+  isolation:isolate!important
 }
 /* 评论更紧凑 + 回复入口收成信息行右侧芯片 */
 html.zh-dg-art .Modal-content .CommentContent,
@@ -1491,17 +1512,17 @@ html.zh-dg-art .Comments-container .CommentContent + div{
 }
 html.zh-dg-art .zh-dg-comment-block{margin:0 0 6px!important;padding:0 12px!important}
 html.zh-dg-art .zh-dg-reply-expand-src{display:none!important}
-html.zh-dg-art .zh-dg-comment-meta{
-  display:flex!important;align-items:center!important;justify-content:flex-start!important;
-  flex-wrap:nowrap!important;gap:6px!important;margin:0!important;padding:0!important;min-height:0!important
+/* 日期/地区原位不动；展开芯片紧跟其后，不右对齐到行尾 */
+html.zh-dg-art .zh-dg-comment-datehost{
+  display:inline-flex!important;align-items:center!important;flex-wrap:nowrap!important;gap:6px!important
 }
 html.zh-dg-art .Modal-content button.zh-dg-reply-chip,
 html.zh-dg-art [class*="Modal-content"] button.zh-dg-reply-chip,
 html.zh-dg-art .zh-dg-comment-overlay button.zh-dg-reply-chip,
 html.zh-dg-art .zh-dg-reply-chip{
-  margin-left:auto!important;flex:0 0 auto!important;border:0!important;background:transparent!important;
-  color:#c2a58b!important;font-size:12px!important;line-height:1.2!important;padding:0 2px!important;
-  cursor:pointer!important;box-shadow:none!important;opacity:1!important
+  margin:0!important;flex:0 0 auto!important;border:0!important;background:transparent!important;
+  color:#c2a58b!important;font-size:12px!important;line-height:1.2!important;padding:0!important;
+  cursor:pointer!important;box-shadow:none!important;opacity:1!important;display:inline!important
 }
 html.zh-dg-art .Modal-content button.zh-dg-reply-chip:hover,
 html.zh-dg-art .zh-dg-reply-chip:hover{color:#ecd9c8!important}
@@ -2963,8 +2984,19 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       btn.classList.add("zh-dg-reply-expand-src");
       const block = btn.parentElement;
       if (block) block.classList.add("zh-dg-comment-block");
-      meta.classList.add("zh-dg-comment-meta");
-      if (!meta.querySelector(":scope > .zh-dg-reply-chip")) {
+      // 芯片挂到日期/地区那一侧，紧跟原文；不要改整行 flex，也不要 margin-left:auto 顶到最右侧
+      const dateHost =
+        [...meta.children].find((c) => {
+          const t = (c.textContent || "").trim();
+          const hasDate = /\d{4}-\d{2}-\d{2}/.test(t) || /^\d{1,2}-\d{1,2}/.test(t);
+          const isAction = /回复/.test(t) && !!c.querySelector("button");
+          return hasDate && !isAction;
+        }) ||
+        meta.querySelector("span")?.parentElement ||
+        meta.firstElementChild ||
+        meta;
+      dateHost.classList.add("zh-dg-comment-datehost");
+      if (!dateHost.querySelector(".zh-dg-reply-chip") && !meta.querySelector(".zh-dg-reply-chip")) {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "zh-dg-reply-chip";
@@ -2972,7 +3004,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
         chip.style.setProperty("color", "#c2a58b", "important");
         chip.style.setProperty("background", "transparent", "important");
         chip.style.setProperty("border", "0", "important");
-        chip.style.setProperty("margin-left", "auto", "important");
+        chip.style.setProperty("margin", "0 0 0 6px", "important");
         chip.style.setProperty("font-size", "12px", "important");
         chip.style.setProperty("cursor", "pointer", "important");
         chip.addEventListener(
@@ -2984,7 +3016,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
           },
           true
         );
-        meta.appendChild(chip);
+        dateHost.appendChild(chip);
         btn._zhDgChip = chip;
       }
     });
@@ -3222,7 +3254,38 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
         )
         .forEach(paintOverlaySurfaces);
       compactReplyExpanders(document);
+      tuneCommentComposer();
     } catch (_) {}
+  }
+
+  function tuneCommentComposer() {
+    document.querySelectorAll(".InputLike.Editable, .Editable.InputLike, .Comments-container textarea, [class*='Comments-container'] textarea").forEach((el) => {
+      let node = el.parentElement;
+      for (let i = 0; i < 7 && node && node !== document.body; i++) {
+        let st;
+        try {
+          st = getComputedStyle(node);
+        } catch (_) {
+          break;
+        }
+        const bg = parseRgb(st.backgroundColor);
+        const rect = node.getBoundingClientRect();
+        if (rect.width > 240 && rect.height > 36 && rect.height < 240 && isLightSurface(bg)) {
+          node.classList.add("zh-dg-comment-composer");
+          node.style.setProperty("background", "#1e1e1e", "important");
+          node.style.setProperty("background-color", "#1e1e1e", "important");
+          node.style.setProperty("background-image", "none", "important");
+          node.style.setProperty("box-shadow", "none", "important");
+          node.style.setProperty("border-color", "rgba(255,255,255,.08)", "important");
+        }
+        node = node.parentElement;
+      }
+      try {
+        el.style.setProperty("background", "#232323", "important");
+        el.style.setProperty("background-color", "#232323", "important");
+        el.style.setProperty("color", "#ececec", "important");
+      } catch (_) {}
+    });
   }
 
   function watchOverlayTheme() {
