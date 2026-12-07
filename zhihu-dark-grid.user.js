@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.11
+// @version      3.6.12
 // @description  去顶栏九宫格工具栏；文章页暗色全宽；评论藏图只留小按钮；悬停预览可滚轮缩放；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
@@ -1302,7 +1302,10 @@ html.zh-dg-art article.Post-Main{
   width:100%!important;max-width:none!important;box-sizing:border-box!important;
   padding:20px clamp(16px,4vw,72px) 0!important
 }
-html.zh-dg-art .Post-Title{color:#f2f2f2!important;font-size:30px!important;line-height:1.35!important}
+html.zh-dg-art .Post-Title,html.zh-dg-art h1.Post-Title{
+  color:#8a8a8a!important;font-size:15px!important;line-height:1.45!important;font-weight:600!important
+}
+html.zh-dg-art .Post-Title *,html.zh-dg-art h1.Post-Title *{color:inherit!important;font-size:inherit!important}
 html.zh-dg-art .Post-RichTextContainer .RichText,
 html.zh-dg-art .Post-RichTextContainer{
   font-size:17px!important;line-height:1.85!important;color:#dcdcdc!important;max-width:none!important
@@ -1338,7 +1341,10 @@ html.zh-dg-art .QuestionHeader-footer-inner{
 html.zh-dg-art .QuestionHeader-footer{background:#1b1b1b!important;margin:0 calc(-1 * clamp(12px,3vw,56px))!important;padding:0 clamp(12px,3vw,56px)!important;box-sizing:border-box!important}
 html.zh-dg-art .QuestionHeader-main{flex:1 1 auto!important;width:auto!important;max-width:none!important}
 html.zh-dg-art .QuestionHeader-footer-main{width:auto!important;max-width:none!important}
-html.zh-dg-art .QuestionHeader-title{color:#f2f2f2!important}
+html.zh-dg-art .QuestionHeader-title,html.zh-dg-art h1.QuestionHeader-title{
+  color:#8a8a8a!important;font-size:16px!important;line-height:1.45!important;font-weight:600!important
+}
+html.zh-dg-art .QuestionHeader-title *,html.zh-dg-art h1.QuestionHeader-title *{color:inherit!important;font-size:inherit!important}
 html.zh-dg-art .Card,
 html.zh-dg-art .List-item,
 html.zh-dg-art .AnswersNavWrapper,
@@ -1354,7 +1360,12 @@ html.zh-dg-art .RichContent-inner .RichText,
 html.zh-dg-art .RichContent-inner{font-size:16px!important;line-height:1.8!important;color:#dcdcdc!important;max-width:none!important}
 html.zh-dg-art .RichContent-inner img,html.zh-dg-art .RichContent-inner figure{max-width:100%!important;height:auto!important}
 html.zh-dg-art .QuestionHeader-tags,html.zh-dg-art .QuestionHeader-topics{display:none!important}
-html.zh-dg-art{--dg-br:#c2a58b;--dg-br-dim:#a8957f;--dg-br-line:rgba(176,137,104,.3);--dg-br-fill:rgba(176,137,104,.08);--dg-br-solid:#5a4132;--dg-br-solid-hi:#6a4e3b}
+html.zh-dg-art{
+  --dg-br:#c2a58b;--dg-br-dim:#a8957f;--dg-br-line:rgba(176,137,104,.3);--dg-br-fill:rgba(176,137,104,.08);--dg-br-solid:#5a4132;--dg-br-solid-hi:#6a4e3b;
+  --dg-overlay:#2a2a2a;--dg-overlay-2:#323232;--dg-overlay-3:#3c3c3c;--dg-overlay-line:rgba(255,255,255,.12);--dg-overlay-hover:rgba(255,255,255,.08);
+  --dg-overlay-link:#d7c4b0;--dg-overlay-link-hover:#ecd9c8;--dg-overlay-body:#ececec;--dg-overlay-sub:#b8b8b8;--dg-overlay-mute:#8e8e8e;
+  --dg-text:#e8e8e8;--dg-sub:#a3a3a3;--dg-mute:#737373
+}
 html.zh-dg-art .Button--blue:not(.Button--primary),
 html.zh-dg-art .VoteButton,
 html.zh-dg-art .VoteButton--up{
@@ -1377,18 +1388,29 @@ html.zh-dg-art .QuestionHeaderActions .Button{color:var(--dg-br-dim)!important}
 html.zh-dg-art .QuestionHeader .Button--plain:hover,
 html.zh-dg-art .QuestionHeader .Button--grey:hover{color:var(--dg-br)!important}
 html.zh-dg-art a{color:inherit}
-/* 回答页评论：正文和元信息提高对比，避免深底深字 */
+/* 回答页评论：父评/子评统一亮字；排序头与输入框去掉白底 */
 html.zh-dg-art .Comments-container,
 html.zh-dg-art [class*="Comments-container"],
 html.zh-dg-art [class*="CommentList"],
+html.zh-dg-art [class*="CommentScroller"],
 html.zh-dg-art [class*="CommentItem"],
-html.zh-dg-art [class*="NestComment"]{
-  color:#f2f2f2!important
+html.zh-dg-art [class*="NestComment"],
+html.zh-dg-art [class*="CommentBox"],
+html.zh-dg-art .CommentContent,
+html.zh-dg-art [class*="CommentContent"]{
+  color:#ececec!important;background-color:transparent!important
 }
-html.zh-dg-art [class*="CommentItem"] *,
-html.zh-dg-art [class*="NestComment"] *,
-html.zh-dg-art [class*="CommentContent"] *{
-  color:#f3f3f3!important
+html.zh-dg-art .CommentContent,
+html.zh-dg-art [class*="CommentContent"],
+html.zh-dg-art [class*="CommentItem"] .RichText,
+html.zh-dg-art [class*="NestComment"] .RichText,
+html.zh-dg-art [class*="CommentItem"] p,
+html.zh-dg-art [class*="NestComment"] p,
+html.zh-dg-art [class*="CommentItem"] span,
+html.zh-dg-art [class*="NestComment"] span,
+html.zh-dg-art [class*="CommentItem"] div,
+html.zh-dg-art [class*="NestComment"] div{
+  color:#ececec!important
 }
 html.zh-dg-art [class*="CommentItem"] [class*="meta"],
 html.zh-dg-art [class*="CommentItem"] [class*="meta"] *,
@@ -1397,14 +1419,153 @@ html.zh-dg-art [class*="CommentItem"] [class*="Meta"] *,
 html.zh-dg-art [class*="CommentItem"] [class*="time"],
 html.zh-dg-art [class*="CommentItem"] [class*="time"] *,
 html.zh-dg-art [class*="CommentItem"] [class*="Time"],
-html.zh-dg-art [class*="CommentItem"] [class*="Time"] *{
-  color:#d0d0d0!important
+html.zh-dg-art [class*="CommentItem"] [class*="Time"] *,
+html.zh-dg-art [class*="CommentItem"] button,
+html.zh-dg-art [class*="NestComment"] button{
+  color:#b8b8b8!important
 }
 html.zh-dg-art [class*="CommentItem"] [class*="hot"],
 html.zh-dg-art [class*="CommentItem"] [class*="hot"] *,
 html.zh-dg-art [class*="CommentItem"] [class*="Hot"],
 html.zh-dg-art [class*="CommentItem"] [class*="Hot"] *{
-  color:#e0a060!important
+  color:#c2a58b!important
+}
+html.zh-dg-art .Comments-container [class*="Tab"],
+html.zh-dg-art .Comments-container [class*="tab"],
+html.zh-dg-art [class*="Comments-container"] button{
+  background:transparent!important;color:#c2a58b!important;border-color:rgba(176,137,104,.3)!important;box-shadow:none!important
+}
+html.zh-dg-art .Comments-container button[class*="active"],
+html.zh-dg-art .Comments-container [aria-pressed="true"],
+html.zh-dg-art [class*="Comments-container"] button[class*="active"]{
+  background:rgba(176,137,104,.16)!important;color:#ecd9c8!important
+}
+html.zh-dg-art .Comments-container .InputLike,
+html.zh-dg-art .Comments-container .Editable,
+html.zh-dg-art .Comments-container textarea,
+html.zh-dg-art .Comments-container [class*="Input"],
+html.zh-dg-art [class*="CommentBox"] .Editable,
+html.zh-dg-art [class*="CommentBox"] textarea{
+  background:#232323!important;color:#ececec!important;border-color:rgba(176,137,104,.28)!important;caret-color:#c2a58b!important
+}
+/* 中央评论弹层：不依赖 Modal-wrapper 祖先（部分场景内容面板独立定位） */
+html.zh-dg-art .Modal-wrapper,
+html.zh-dg-art [class*="Modal-wrapper"],
+html.zh-dg-art .Modal-backdrop,
+html.zh-dg-art [class*="Modal-backdrop"]{background:rgba(0,0,0,.78)!important}
+html.zh-dg-art .Modal-inner,
+html.zh-dg-art [class*="Modal-inner"],
+html.zh-dg-art .Modal-content,
+html.zh-dg-art [class*="Modal-content"],
+html.zh-dg-art .zh-dg-comment-overlay{
+  background:#2a2a2a!important;background-color:#2a2a2a!important;color:#ececec!important;
+  border:1px solid rgba(255,255,255,.12)!important;box-shadow:0 20px 56px rgba(0,0,0,.72)!important;
+  border-radius:12px!important;overflow:hidden!important
+}
+html.zh-dg-art .Modal-content > *,
+html.zh-dg-art [class*="Modal-content"] > *,
+html.zh-dg-art .Modal-content div,
+html.zh-dg-art [class*="Modal-content"] div,
+html.zh-dg-art .Modal-content section,
+html.zh-dg-art [class*="Modal-content"] section,
+html.zh-dg-art .Modal-content .Card,
+html.zh-dg-art [class*="Modal-content"] [class*="Comments"],
+html.zh-dg-art [class*="Modal-content"] [class*="Comment"],
+html.zh-dg-art .zh-dg-comment-overlay,
+html.zh-dg-art .zh-dg-comment-overlay div,
+html.zh-dg-art .zh-dg-comment-overlay [class*="Comment"]{
+  background:#2a2a2a!important;background-color:#2a2a2a!important;background-image:none!important;
+  color:#ececec!important;border-color:rgba(255,255,255,.06)!important;box-shadow:none!important
+}
+html.zh-dg-art .Modal-content .CommentContent,
+html.zh-dg-art [class*="Modal-content"] .CommentContent,
+html.zh-dg-art [class*="Modal-content"] [class*="CommentContent"],
+html.zh-dg-art [class*="Modal-content"] [class*="CommentItem"],
+html.zh-dg-art [class*="Modal-content"] [class*="CommentItem"] *,
+html.zh-dg-art [class*="Modal-content"] [class*="NestComment"] *,
+html.zh-dg-art .zh-dg-comment-overlay .CommentContent,
+html.zh-dg-art .zh-dg-comment-overlay [class*="CommentContent"],
+html.zh-dg-art .zh-dg-comment-overlay [class*="CommentItem"] *,
+html.zh-dg-art .zh-dg-comment-overlay [class*="NestComment"] *{
+  color:#ececec!important
+}
+html.zh-dg-art .Modal-content button,
+html.zh-dg-art [class*="Modal-content"] button,
+html.zh-dg-art [class*="Modal-content"] [class*="meta"],
+html.zh-dg-art [class*="Modal-content"] [class*="time"],
+html.zh-dg-art .zh-dg-comment-overlay button,
+html.zh-dg-art .zh-dg-comment-overlay [class*="meta"],
+html.zh-dg-art .zh-dg-comment-overlay [class*="time"]{
+  color:#b8b8b8!important;background:transparent!important;border-color:rgba(176,137,104,.3)!important
+}
+html.zh-dg-art .Modal-content button[class*="active"],
+html.zh-dg-art [class*="Modal-content"] button[class*="active"],
+html.zh-dg-art [class*="Modal-content"] [aria-pressed="true"],
+html.zh-dg-art .zh-dg-comment-overlay button[class*="active"]{
+  background:rgba(176,137,104,.16)!important;color:#ecd9c8!important
+}
+html.zh-dg-art .Modal-content textarea,
+html.zh-dg-art .Modal-content input,
+html.zh-dg-art .Modal-content .Input,
+html.zh-dg-art .Modal-content [class*="Input"],
+html.zh-dg-art .Modal-content .Editable,
+html.zh-dg-art .Modal-content .InputLike,
+html.zh-dg-art [class*="Modal-content"] textarea,
+html.zh-dg-art [class*="Modal-content"] .Editable,
+html.zh-dg-art [class*="Modal-content"] .InputLike,
+html.zh-dg-art .zh-dg-comment-overlay textarea,
+html.zh-dg-art .zh-dg-comment-overlay .Editable,
+html.zh-dg-art .zh-dg-comment-overlay .InputLike{
+  background:#232323!important;color:#ececec!important;border-color:rgba(176,137,104,.28)!important;caret-color:#c2a58b!important
+}
+html.zh-dg-art .Modal-content a,
+html.zh-dg-art [class*="Modal-content"] a,
+html.zh-dg-art .zh-dg-comment-overlay a{color:#d7c4b0!important}
+/* 写回答：表单、工具栏、创作助手与周边底板统一暗色 */
+html.zh-dg-art .AnswerFormPortalContainer,
+html.zh-dg-art [class*="AnswerFormPortal"],
+html.zh-dg-art [class*="AnswerForm"],
+html.zh-dg-art [class*="AnswerEditor"],
+html.zh-dg-art [class*="QuestionAnswers-answerForm"],
+html.zh-dg-art .Editable-toolbar,
+html.zh-dg-art [class*="Editable-toolbar"],
+html.zh-dg-art [class*="EditorToolbar"],
+html.zh-dg-art [class*="CreationAssistant"],
+html.zh-dg-art [class*="CreatorAssistant"],
+html.zh-dg-art [class*="CreationHub"],
+html.zh-dg-art aside:has([class*="Creation"]),
+html.zh-dg-art div:has(> .Editable-toolbar),
+html.zh-dg-art div:has(> [class*="Editable-toolbar"]){
+  background:#1e1e1e!important;color:#e8e8e8!important;border-color:rgba(255,255,255,.08)!important;box-shadow:none!important
+}
+html.zh-dg-art .Editable-toolbar button,
+html.zh-dg-art [class*="Editable-toolbar"] button,
+html.zh-dg-art [class*="EditorToolbar"] button,
+html.zh-dg-art .Editable-toolbar [class*="Button"],
+html.zh-dg-art [class*="Editable-toolbar"] [class*="Button"]{
+  background:transparent!important;color:#d2d2d2!important;border-color:transparent!important;opacity:1!important
+}
+html.zh-dg-art .Editable-toolbar svg,
+html.zh-dg-art [class*="Editable-toolbar"] svg,
+html.zh-dg-art [class*="EditorToolbar"] svg,
+html.zh-dg-art .Editable-toolbar path,
+html.zh-dg-art [class*="Editable-toolbar"] path{
+  fill:#d2d2d2!important;color:#d2d2d2!important;stroke:#d2d2d2!important;opacity:1!important
+}
+html.zh-dg-art .Editable-toolbar button:hover,
+html.zh-dg-art [class*="Editable-toolbar"] button:hover{
+  background:rgba(176,137,104,.14)!important;color:#ecd9c8!important
+}
+html.zh-dg-art .AnswerForm .Editable,
+html.zh-dg-art [class*="AnswerForm"] .Editable,
+html.zh-dg-art [class*="AnswerForm"] .DraftEditor-root,
+html.zh-dg-art [class*="AnswerForm"] .public-DraftEditor-content,
+html.zh-dg-art [class*="AnswerEditor"] .Editable{
+  background:#1a1a1a!important;color:#e8e8e8!important;caret-color:#c2a58b!important
+}
+html.zh-dg-art .AnswerFormPortalContainer,
+html.zh-dg-art div:has(> .AnswerFormPortalContainer){
+  background:#141414!important
 }
 /* 头像悬停资料卡：跟文章页同一套暗色，避免白底浅字 */
 html.zh-dg-art .HoverCard,
@@ -2595,8 +2756,22 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
 
   function findModalPanel(wrapper) {
     if (!wrapper) return null;
+    // Prefer the solid content panel (comment list etc.), not a full-screen transparent shell.
+    const content = wrapper.querySelector(".Modal-content, [class*='Modal-content']");
+    if (content && isVisibleOverlayEl(content)) return content;
     const inner = wrapper.querySelector(".Modal-inner, [class*='Modal-inner']");
-    if (inner && isVisibleOverlayEl(inner)) return inner;
+    if (inner && isVisibleOverlayEl(inner)) {
+      const nested = inner.querySelector(".Modal-content, [class*='Modal-content'], [class*='CommentsV2'], .CommentTopbar, [class*='CommentTopbar']");
+      if (nested) {
+        let el = nested;
+        while (el && el !== inner) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 240 && r.width < window.innerWidth * 0.92 && r.height > 160) return el;
+          el = el.parentElement;
+        }
+      }
+      return inner;
+    }
     const topbar = wrapper.querySelector(".CommentTopbar, [class*='CommentTopbar']");
     if (topbar) {
       let el = topbar.parentElement;
@@ -2644,10 +2819,43 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
 
   function tuneModalOverlay() {
     document.querySelectorAll(".Modal-wrapper, [class*='Modal-wrapper']").forEach((wrapper) => {
-      if (!isVisibleOverlayEl(wrapper)) return;
-      wrapper.style.setProperty("background", "rgba(0,0,0,.78)", "important");
-      const panel = findModalPanel(wrapper);
-      if (panel) clearModalShellBg(wrapper, panel);
+      // wrapper itself may report 0x0 while the content panel is fixed & visible
+      const panel = findModalPanel(wrapper) || wrapper.querySelector(".Modal-content, [class*='Modal-content']");
+      if (panel && isVisibleOverlayEl(panel)) {
+        wrapper.style.setProperty("background", "rgba(0,0,0,.78)", "important");
+        clearModalShellBg(wrapper, panel);
+        paintOverlaySurfaces(panel);
+      } else if (isVisibleOverlayEl(wrapper)) {
+        wrapper.style.setProperty("background", "rgba(0,0,0,.78)", "important");
+        const p2 = findModalPanel(wrapper);
+        if (p2) clearModalShellBg(wrapper, p2);
+      }
+    });
+    document.querySelectorAll(".Modal-content, [class*='Modal-content']").forEach((panel) => {
+      if (!isVisibleOverlayEl(panel)) return;
+      if (!panel.closest?.(".Modal-wrapper, [class*='Modal-wrapper'], [role='dialog']") && !/评论|Comment/.test(panel.textContent || "")) {
+        return;
+      }
+      panel.classList.add("zh-dg-comment-overlay");
+      panel.style.setProperty("background", "#2a2a2a", "important");
+      panel.style.setProperty("background-color", "#2a2a2a", "important");
+      panel.style.setProperty("color", "#ececec", "important");
+      panel.querySelectorAll("div, section, header, form, aside").forEach((el) => {
+        let st;
+        try {
+          st = getComputedStyle(el);
+        } catch (_) {
+          return;
+        }
+        const bg = parseRgb(st.backgroundColor);
+        if (isLightSurface(bg)) {
+          el.style.setProperty("background", "#2a2a2a", "important");
+          el.style.setProperty("background-color", "#2a2a2a", "important");
+          el.style.setProperty("background-image", "none", "important");
+          el.style.setProperty("color", "#ececec", "important");
+        }
+      });
+      paintOverlaySurfaces(panel);
     });
   }
 
@@ -2864,17 +3072,24 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
   }
 
   function scanOverlayTheme() {
-    if (!isHome() || !document.body?.classList.contains("zh-dg-v2")) {
+    const home = isHome() && !!document.body?.classList.contains("zh-dg-v2");
+    const art = isArticlePage() && document.documentElement.classList.contains(ART_CLASS);
+    if (!home && !art) {
       document.body?.classList.remove("zh-dg-overlay-open");
       return;
     }
     try {
-      syncOverlayOpenClass();
+      if (home) syncOverlayOpenClass();
       tuneModalOverlay();
       tuneCommentOverlay();
-      purgeStraySidebars(document.getElementById("zh-dg-scraper"));
+      if (home) purgeStraySidebars(document.getElementById("zh-dg-scraper"));
       document.querySelectorAll(OVERLAY_ROOT_SEL).forEach(paintOverlaySurfaces);
       findCommentOverlayPanels().forEach(paintOverlaySurfaces);
+      document
+        .querySelectorAll(
+          ".Modal-wrapper .Modal-content, .Modal-wrapper [class*='Modal-content'], .Modal-wrapper .Modal-content > div, .AnswerFormPortalContainer, [class*='AnswerForm'], .Editable-toolbar, [class*='Editable-toolbar']"
+        )
+        .forEach(paintOverlaySurfaces);
     } catch (_) {}
   }
 
@@ -5589,6 +5804,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     setHideImgs(getHideImgs());
     bindImgHideKey();
     scrubArticleExtras();
+    watchOverlayTheme();
     if (!bootArticleUi._imgWatch && document.body) {
       bootArticleUi._imgWatch = true;
       bindArticleImgLoad();
@@ -5614,6 +5830,9 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
         scrubArticleExtras();
         removeImgLayoutControl();
         layoutArticleImages();
+        try {
+          scanOverlayTheme();
+        } catch (_) {}
       }, 1200);
     }
   }
