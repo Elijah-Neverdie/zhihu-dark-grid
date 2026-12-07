@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.15
+// @version      3.6.16
 // @description  去顶栏九宫格工具栏；文章页暗色全宽；评论藏图只留小按钮；悬停预览可滚轮缩放；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
@@ -1712,12 +1712,26 @@ html.zh-dg-art .zh-dg-topic-card{
 }
 html.zh-dg-art .zh-dg-belong-col *:not(.Button--primary):not(img):not(svg):not(path),
 html.zh-dg-art .zh-dg-topic-card *:not(.Button--primary):not(img):not(svg):not(path){
-  color:#e6e6e6!important;border-color:rgba(255,255,255,.1)!important
+  color:#e6e6e6!important;border-color:rgba(255,255,255,.1)!important;
+  background-image:none!important
+}
+html.zh-dg-art .zh-dg-belong-col div:not(:has(.Button--primary)):not(:has(button.Button--primary)),
+html.zh-dg-art .zh-dg-belong-col section,
+html.zh-dg-art .zh-dg-belong-col aside{
+  background-color:transparent!important
 }
 html.zh-dg-art .zh-dg-belong-col .Button--primary,
 html.zh-dg-art .zh-dg-belong-col .Button--primary *,
 html.zh-dg-art .zh-dg-belong-col button.Button--primary{
   color:#ecd9c8!important;background-color:var(--dg-br-solid)!important;border-color:var(--dg-br-solid)!important
+}
+/* 赞同栏上方常见内嵌专栏卡：浅底盒子兜底 */
+html.zh-dg-art .RichContent > div:has(button.Button--primary):has(img),
+html.zh-dg-art .ContentItem > div:has(button.Button--primary):has(img),
+html.zh-dg-art .AnswerItem > div:has(button.Button--primary):has(img),
+html.zh-dg-art div:has(> .ContentItem-actions) > div:has(button.Button--primary):has(img){
+  background:#1e1e1e!important;background-color:#1e1e1e!important;color:#e8e8e8!important;
+  border-color:rgba(255,255,255,.12)!important;box-shadow:none!important
 }
 .zh-dg-img-name{display:none}
 ${articleImageLayoutCss()}
@@ -3373,38 +3387,125 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       if (r.width < 240 || r.height < 48 || r.height > 160) return;
       paintDarkCardShell(el, "zh-dg-topic-card");
     });
-    const belongHits = [];
-    document.querySelectorAll("div,section,aside,article").forEach((el) => {
-      const t = (el.textContent || "").replace(/\s+/g, " ").trim();
-      if (!/所属专栏/.test(t)) return;
-      if (!/(订阅|最热内容|篇内容)/.test(t)) return;
-      if (t.length > 420) return;
+
+    const maxW = Math.max(960, (window.innerWidth || 1400) - 24);
+    const paintBelongShell = (el) => {
+      if (!el || el.nodeType !== 1) return;
+      paintDarkCardShell(el, "zh-dg-belong-col");
+      try {
+        paintOverlaySurfaces(el);
+      } catch (_) {}
+    };
+    const isBelongCardBox = (el) => {
+      if (!el || el.nodeType !== 1) return false;
       const r = el.getBoundingClientRect();
-      if (r.width < 260 || r.width > 960 || r.height < 90 || r.height > 380) return;
-      if (r.bottom < 0 || r.top > window.innerHeight + 80) return;
-      belongHits.push(el);
-    });
-    belongHits
-      .filter((el) => !belongHits.some((o) => o !== el && el.contains(o)))
-      .forEach((el) => {
-        let best = el;
-        let n = el;
-        for (let i = 0; i < 6 && n; i++) {
+      // 全宽主题下卡片可到 1000px+；高度约一行信息卡
+      if (r.width < 240 || r.width > maxW + 40) return false;
+      if (r.height < 72 || r.height > 360) return false;
+      const t = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (!/所属专栏/.test(t)) return false;
+      if (!/(订阅|最热内容|篇内容)/.test(t)) return false;
+      // 排除整篇回答外壳：只留卡片自身文案量
+      if (t.length > 900) return false;
+      return true;
+    };
+
+    // 从「所属专栏」文本节点向上找合适尺寸的卡片壳（避免整篇回答 textContent 过长被误过滤）
+    const starts = [];
+    try {
+      const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+        acceptNode(n) {
+          return /所属专栏/.test(n.nodeValue || "") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+        },
+      });
+      while (tw.nextNode()) {
+        const p = tw.currentNode.parentElement;
+        if (p) starts.push(p);
+      }
+    } catch (_) {}
+
+    const painted = new Set();
+    starts.forEach((start) => {
+      let best = null;
+      let light = null;
+      let n = start;
+      for (let i = 0; i < 14 && n && n !== document.body; i++) {
+        if (isBelongCardBox(n)) {
+          best = n;
           let st;
           try {
             st = getComputedStyle(n);
           } catch (_) {
+            st = null;
+          }
+          if (st && isLightSurface(parseRgb(st.backgroundColor))) {
+            light = n;
             break;
           }
-          if (isLightSurface(parseRgb(st.backgroundColor))) {
-            best = n;
-            break;
-          }
-          n = n.parentElement;
         }
-        paintDarkCardShell(best, "zh-dg-belong-col");
-        paintOverlaySurfaces(best);
+        n = n.parentElement;
+      }
+      const target = light || best;
+      if (!target || painted.has(target)) return;
+      painted.add(target);
+      // 若自身不是浅底，再向上补一层浅底祖先（仍限制在卡片高度内）
+      let shell = target;
+      let p = target.parentElement;
+      for (let i = 0; i < 4 && p; i++) {
+        const r = p.getBoundingClientRect();
+        if (r.height > 380 || r.width > maxW + 40) break;
+        let st;
+        try {
+          st = getComputedStyle(p);
+        } catch (_) {
+          break;
+        }
+        if (isLightSurface(parseRgb(st.backgroundColor))) {
+          shell = p;
+          break;
+        }
+        p = p.parentElement;
+      }
+      paintBelongShell(shell);
+    });
+
+    // 赞同栏正上方的浅底兄弟节点（内嵌所属专栏常贴在 ContentItem-actions 前）
+    document.querySelectorAll(".ContentItem-actions, [class*='ContentItem-actions'], .ContentItem-time, [class*='ContentItem-time']").forEach((act) => {
+      const cand = [];
+      let prev = act.previousElementSibling;
+      for (let i = 0; i < 3 && prev; i++) {
+        cand.push(prev);
+        prev = prev.previousElementSibling;
+      }
+      const parent = act.parentElement;
+      if (parent) {
+        [...parent.children].forEach((ch) => {
+          if (ch !== act) cand.push(ch);
+        });
+      }
+      cand.forEach((el) => {
+        if (painted.has(el)) return;
+        const t = (el.textContent || "").replace(/\s+/g, " ");
+        if (!/所属专栏/.test(t)) return;
+        if (!isBelongCardBox(el)) {
+          // 尺寸略宽也刷：只要浅底 + 关键词
+          const r = el.getBoundingClientRect();
+          if (r.height < 70 || r.height > 380) return;
+          if (!/(订阅|最热内容|篇内容)/.test(t) || t.length > 900) return;
+        }
+        let st;
+        try {
+          st = getComputedStyle(el);
+        } catch (_) {
+          return;
+        }
+        if (isLightSurface(parseRgb(st.backgroundColor)) || /所属专栏/.test(t.slice(0, 120))) {
+          painted.add(el);
+          paintBelongShell(el);
+        }
       });
+    });
+
     document.querySelectorAll(".HoverCard, [class*='HoverCard'], .Popover-content, [class*='Popover-content']").forEach((el) => {
       const r = el.getBoundingClientRect();
       if (r.width < 200 || r.height < 80) return;
@@ -3417,8 +3518,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
         return;
       }
       if (isLightSurface(parseRgb(st.backgroundColor)) || /所属专栏/.test(t)) {
-        paintDarkCardShell(el, "zh-dg-belong-col");
-        paintOverlaySurfaces(el);
+        paintBelongShell(el);
       }
     });
   }
