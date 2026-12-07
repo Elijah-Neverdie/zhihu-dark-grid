@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.14
+// @version      3.6.15
 // @description  去顶栏九宫格工具栏；文章页暗色全宽；评论藏图只留小按钮；悬停预览可滚轮缩放；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
@@ -1684,6 +1684,41 @@ body.zh-dg-v2 [class*="HoverCard"] button:not(.Button--primary){
   background:transparent!important;color:#f2f2f2!important;
   border:1px solid rgba(255,255,255,.28)!important
 }
+/* 问题页话题实体卡（电影/书籍等浅灰底） */
+html.zh-dg-art .VotableTopicCard,
+html.zh-dg-art .QuestionHeaderTopicMeta,
+html.zh-dg-art .QuestionHeader a:has(.topicMetaTitle),
+html.zh-dg-art a:has(.topicMetaTitle){
+  background:#232323!important;background-color:#232323!important;
+  border-color:rgba(255,255,255,.1)!important;color:#e8e8e8!important;box-shadow:none!important
+}
+html.zh-dg-art .topicMetaTitle,
+html.zh-dg-art a:has(.topicMetaTitle) .topicMetaTitle{color:#f0f0f0!important}
+html.zh-dg-art a:has(.topicMetaTitle) div,
+html.zh-dg-art a:has(.topicMetaTitle) span,
+html.zh-dg-art .VotableTopicCard div,
+html.zh-dg-art .VotableTopicCard span{color:#cfcfcf!important}
+html.zh-dg-art a:has(.topicMetaTitle) button,
+html.zh-dg-art .VotableTopicCard button,
+html.zh-dg-art .QuestionHeaderTopicMeta button{
+  background:#2a2a2a!important;border-color:rgba(255,255,255,.14)!important;color:#ddd!important
+}
+/* 所属专栏卡（悬停/内嵌）：白底黑字改暗色，保留棕色订阅 */
+html.zh-dg-art .zh-dg-belong-col,
+html.zh-dg-art .zh-dg-topic-card{
+  background:#1e1e1e!important;background-color:#1e1e1e!important;background-image:none!important;
+  color:#e8e8e8!important;border-color:rgba(255,255,255,.12)!important;
+  box-shadow:0 12px 32px rgba(0,0,0,.45)!important
+}
+html.zh-dg-art .zh-dg-belong-col *:not(.Button--primary):not(img):not(svg):not(path),
+html.zh-dg-art .zh-dg-topic-card *:not(.Button--primary):not(img):not(svg):not(path){
+  color:#e6e6e6!important;border-color:rgba(255,255,255,.1)!important
+}
+html.zh-dg-art .zh-dg-belong-col .Button--primary,
+html.zh-dg-art .zh-dg-belong-col .Button--primary *,
+html.zh-dg-art .zh-dg-belong-col button.Button--primary{
+  color:#ecd9c8!important;background-color:var(--dg-br-solid)!important;border-color:var(--dg-br-solid)!important
+}
 .zh-dg-img-name{display:none}
 ${articleImageLayoutCss()}
 /* 藏图：拆掉环绕/并排，图片名嵌在正文里；预览层挂在页面上，按原图像素显示 */
@@ -2790,6 +2825,8 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     '[role="dialog"]',
     ".Popover-content",
     '[class*="Popover-content"]',
+    ".HoverCard",
+    '[class*="HoverCard"]',
     '[class*="PushNotifications"]',
     '[class*="NotificationList"]',
     '[class*="Messages-content"]',
@@ -3255,6 +3292,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
         .forEach(paintOverlaySurfaces);
       compactReplyExpanders(document);
       tuneCommentComposer();
+      paintBelongAndTopicCards();
     } catch (_) {}
   }
 
@@ -3285,6 +3323,103 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
         el.style.setProperty("background-color", "#232323", "important");
         el.style.setProperty("color", "#ececec", "important");
       } catch (_) {}
+    });
+  }
+
+  function paintDarkCardShell(el, cls) {
+    if (!el || el.nodeType !== 1) return;
+    if (cls) el.classList.add(cls);
+    el.style.setProperty("background", "#1e1e1e", "important");
+    el.style.setProperty("background-color", "#1e1e1e", "important");
+    el.style.setProperty("background-image", "none", "important");
+    el.style.setProperty("color", "#e8e8e8", "important");
+    el.style.setProperty("border-color", "rgba(255,255,255,.12)", "important");
+    el.querySelectorAll("div,span,p,a,h1,h2,h3,h4,section,li,strong,em").forEach((node) => {
+      if (node.closest?.("button.Button--primary, .Button--primary, img, svg")) return;
+      let st;
+      try {
+        st = getComputedStyle(node);
+      } catch (_) {
+        return;
+      }
+      const bg = parseRgb(st.backgroundColor);
+      if (isLightSurface(bg)) {
+        node.style.setProperty("background", "transparent", "important");
+        node.style.setProperty("background-color", "transparent", "important");
+        node.style.setProperty("background-image", "none", "important");
+      }
+      const fg = parseRgb(st.color);
+      if (isDarkText(fg) || (fg && fg.r < 140 && fg.g < 140 && fg.b < 140)) {
+        node.style.setProperty("color", "#e6e6e6", "important");
+      }
+    });
+    el.querySelectorAll("button.Button--primary, .Button--primary").forEach((btn) => {
+      btn.style.setProperty("background-color", "var(--dg-br-solid, #5a4132)", "important");
+      btn.style.setProperty("border-color", "var(--dg-br-solid, #5a4132)", "important");
+      btn.style.setProperty("color", "#ecd9c8", "important");
+    });
+  }
+
+  function paintBelongAndTopicCards() {
+    if (!document.documentElement.classList.contains(ART_CLASS)) return;
+    document.querySelectorAll("a:has(.topicMetaTitle), .VotableTopicCard, .QuestionHeaderTopicMeta").forEach((el) => {
+      paintDarkCardShell(el, "zh-dg-topic-card");
+    });
+    // 浅底实体链接（无 topicMetaTitle 类时按文案兜底）
+    document.querySelectorAll(".QuestionHeader a").forEach((el) => {
+      const t = (el.textContent || "").replace(/\s+/g, " ");
+      if (!/知友推荐|人评价/.test(t)) return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 240 || r.height < 48 || r.height > 160) return;
+      paintDarkCardShell(el, "zh-dg-topic-card");
+    });
+    const belongHits = [];
+    document.querySelectorAll("div,section,aside,article").forEach((el) => {
+      const t = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (!/所属专栏/.test(t)) return;
+      if (!/(订阅|最热内容|篇内容)/.test(t)) return;
+      if (t.length > 420) return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 260 || r.width > 960 || r.height < 90 || r.height > 380) return;
+      if (r.bottom < 0 || r.top > window.innerHeight + 80) return;
+      belongHits.push(el);
+    });
+    belongHits
+      .filter((el) => !belongHits.some((o) => o !== el && el.contains(o)))
+      .forEach((el) => {
+        let best = el;
+        let n = el;
+        for (let i = 0; i < 6 && n; i++) {
+          let st;
+          try {
+            st = getComputedStyle(n);
+          } catch (_) {
+            break;
+          }
+          if (isLightSurface(parseRgb(st.backgroundColor))) {
+            best = n;
+            break;
+          }
+          n = n.parentElement;
+        }
+        paintDarkCardShell(best, "zh-dg-belong-col");
+        paintOverlaySurfaces(best);
+      });
+    document.querySelectorAll(".HoverCard, [class*='HoverCard'], .Popover-content, [class*='Popover-content']").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 200 || r.height < 80) return;
+      const t = el.textContent || "";
+      if (!/所属专栏|最热内容|篇内容/.test(t) && !/订阅/.test(t)) return;
+      let st;
+      try {
+        st = getComputedStyle(el);
+      } catch (_) {
+        return;
+      }
+      if (isLightSurface(parseRgb(st.backgroundColor)) || /所属专栏/.test(t)) {
+        paintDarkCardShell(el, "zh-dg-belong-col");
+        paintOverlaySurfaces(el);
+      }
     });
   }
 
