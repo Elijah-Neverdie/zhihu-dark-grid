@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.22
+// @version      3.6.23
 // @description  去顶栏九宫格工具栏；文章页暗色全宽；评论藏图只留小按钮；悬停预览可滚轮缩放；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
@@ -4707,6 +4707,14 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     nativeKind: null,
     // 切换世代号：快速连点时丢弃过期的 activate
     activateGen: 0,
+    // 已读限频：同分类冷却、在途去重、记住成功端点（避免多端点轰炸触发风控）
+    markReadCooldownMs: 15000,
+    markReadLastOkAt: { reply: 0, like: 0 },
+    markReadInflight: { reply: null, like: null },
+    markReadPreferredUrl: { like: "", comment: "" },
+    _countsTimer: null,
+    _countsInflight: null,
+    _countsAt: 0,
   };
 
   function fmtInboxCount(n) {
@@ -4752,25 +4760,48 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     applyInboxCounts(inboxState.counts);
   }
 
-  async function fetchInboxCounts() {
-    try {
-      const me = await apiFetch("https://www.zhihu.com/api/v4/me");
-      const now = Date.now();
-      const next = {
-        reply: Number(me?.default_notifications_count) || 0,
-        msg: Number(me?.messages_count) || 0,
-        like: Number(me?.vote_thank_notifications_count) || 0,
-      };
-      ["reply", "msg", "like"].forEach((k) => {
-        if ((inboxState.suppressUntil?.[k] || 0) > now && next[k] > 0) next[k] = 0;
-      });
-      applyInboxCounts(next);
-      return inboxState.counts;
-    } catch (_) {
-      // 回退：仍尝试从顶栏角标同步
-      syncNativeBadgesToNav();
+  function scheduleFetchInboxCounts(delayMs) {
+    const d = Math.max(0, Number(delayMs) || 0);
+    if (inboxState._countsTimer) clearTimeout(inboxState._countsTimer);
+    inboxState._countsTimer = setTimeout(() => {
+      inboxState._countsTimer = null;
+      // 定时刷新意图明确：绕过短间隔节流，但仍与并发请求合并
+      fetchInboxCounts({ force: true }).catch(() => {});
+    }, d);
+  }
+
+  async function fetchInboxCounts(opts) {
+    const force = !!(opts && opts.force);
+    const now = Date.now();
+    // 合并并发；短间隔内复用结果，避免切换标签时 /me 连打
+    if (!force && inboxState._countsInflight) return inboxState._countsInflight;
+    if (!force && inboxState._countsAt && now - inboxState._countsAt < 2500) {
       return inboxState.counts;
     }
+    inboxState._countsAt = now;
+    inboxState._countsInflight = (async () => {
+      try {
+        const me = await apiFetch("https://www.zhihu.com/api/v4/me");
+        const t = Date.now();
+        const next = {
+          reply: Number(me?.default_notifications_count) || 0,
+          msg: Number(me?.messages_count) || 0,
+          like: Number(me?.vote_thank_notifications_count) || 0,
+        };
+        ["reply", "msg", "like"].forEach((k) => {
+          if ((inboxState.suppressUntil?.[k] || 0) > t && next[k] > 0) next[k] = 0;
+        });
+        applyInboxCounts(next);
+        return inboxState.counts;
+      } catch (_) {
+        // 回退：仍尝试从顶栏角标同步
+        syncNativeBadgesToNav();
+        return inboxState.counts;
+      } finally {
+        inboxState._countsInflight = null;
+      }
+    })();
+    return inboxState._countsInflight;
   }
 
   function syncNativeBadgesToNav() {
@@ -5142,117 +5173,72 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       headers["X-Xsrftoken"] = xsrf;
       headers["x-xsrftoken"] = xsrf;
     }
-    // 移动端分类：like=赞同喜欢，comment=评论转发@（zhihu-plus-plus）
+    // 移动端分类：like=赞同喜欢，comment=评论转发@（与 3.6.20 确认有效的 v3 readall 对齐）
     const entry = tab === "like" ? "like" : "comment";
     const typeKey = tab === "like" ? "vote_thank" : "default";
+    // 最多 3 个候选，串行试到成功即停；禁止 Promise.any 并行轰炸
     const attempts = [
       {
-        method: "POST",
         url: `https://api.zhihu.com/notifications/v3/timeline/entry/${entry}/actions/readall`,
-        body: null,
+        body: "{}",
       },
       {
-        method: "POST",
         url: `https://www.zhihu.com/api/v3/notifications/timeline/entry/${entry}/actions/readall`,
-        body: null,
+        body: "{}",
       },
       {
-        method: "POST",
-        url: `https://www.zhihu.com/api/notifications/v3/timeline/entry/${entry}/actions/readall`,
-        body: null,
-      },
-      {
-        method: "POST",
         url: "https://www.zhihu.com/api/v4/notifications/v2/mark_read",
-        body: { entry: typeKey },
-      },
-      {
-        method: "POST",
-        url: "https://www.zhihu.com/api/v4/notifications/v2/mark_read",
-        body: { entry },
-      },
-      {
-        method: "POST",
-        url: "https://www.zhihu.com/api/v4/notifications/v2/mark_read",
-        body: { type: typeKey },
-      },
-      {
-        method: "POST",
-        url: "https://www.zhihu.com/api/v4/notifications/mark_as_read",
-        body: { notification_type: typeKey },
+        body: JSON.stringify({ entry: typeKey }),
       },
     ];
-    const postOne = async (a) => {
-      const method = (a.method || "POST").toUpperCase();
-      const opts = { method, headers: { ...headers } };
-      if (a.body != null) opts.body = JSON.stringify(a.body);
-      else opts.body = "{}";
-      await apiFetch(a.url, opts);
-      return true;
-    };
-    // 前 4 个并行竞速，避免串行失败拖到秒级
-    const primary = attempts.slice(0, 4).map((a) => postOne(a));
-    try {
-      await Promise.any(primary);
-      return true;
-    } catch (_) {}
-    for (const a of attempts.slice(4)) {
+    const preferred = inboxState.markReadPreferredUrl[entry] || "";
+    if (preferred) {
+      const idx = attempts.findIndex((a) => a.url === preferred);
+      if (idx > 0) {
+        const [hit] = attempts.splice(idx, 1);
+        attempts.unshift(hit);
+      }
+    }
+    for (const a of attempts) {
       try {
-        await postOne(a);
+        await apiFetch(a.url, { method: "POST", headers: { ...headers }, body: a.body });
+        inboxState.markReadPreferredUrl[entry] = a.url;
         return true;
       } catch (_) {}
     }
-    // 末手：先拉时间线再 readall（部分会话需先访问 entry）
-    try {
-      const getHeaders = { ...headers };
-      delete getHeaders["Content-Type"];
-      await apiFetch(`https://api.zhihu.com/notifications/v3/timeline/entry/${entry}?limit=20`, {
-        method: "GET",
-        headers: getHeaders,
-      });
-      await apiFetch(`https://api.zhihu.com/notifications/v3/timeline/entry/${entry}/actions/readall`, {
-        method: "POST",
-        headers,
-        body: "{}",
-      });
-      return true;
-    } catch (_) {}
     return false;
   }
 
   async function markCategoryReadAndRefresh(tab) {
     if (tab === "msg") {
       clearLocalCategoryCount("msg");
-      setTimeout(() => fetchInboxCounts().catch(() => {}), 600);
-      return;
+      scheduleFetchInboxCounts(800);
+      return false;
     }
-    // 乐观清角标立刻生效；网络已读与刷新不挡切换
+    // 乐观清角标立刻生效；网络已读后台化、不挡切换
     clearLocalCategoryCount(tab);
-    let ok = false;
-    try {
-      ok = await markCategoryReadViaApi(tab);
-    } catch (_) {
-      ok = false;
+    const now = Date.now();
+    if ((inboxState.markReadLastOkAt[tab] || 0) + inboxState.markReadCooldownMs > now) {
+      scheduleFetchInboxCounts(800);
+      return true;
     }
-    await sleepMs(ok ? 120 : 280);
-    try {
-      await fetchInboxCounts();
-    } catch (_) {}
-    const still =
-      tab === "like" ? inboxState.counts.like : tab === "reply" ? inboxState.counts.reply : 0;
-    if (still > 0) {
+    if (inboxState.markReadInflight[tab]) return inboxState.markReadInflight[tab];
+
+    inboxState.markReadInflight[tab] = (async () => {
+      let ok = false;
       try {
-        await markCategoryReadViaApi(tab);
-      } catch (_) {}
-      await sleepMs(220);
-      try {
-        await fetchInboxCounts();
-      } catch (_) {}
-      // 服务端偶发延迟：再乐观清一次本分类，标题与角标先对齐用户操作
-      if ((tab === "like" ? inboxState.counts.like : inboxState.counts.reply) > 0) {
-        clearLocalCategoryCount(tab);
+        ok = await markCategoryReadViaApi(tab);
+      } catch (_) {
+        ok = false;
       }
-    }
+      if (ok) inboxState.markReadLastOkAt[tab] = Date.now();
+      // 只刷新一次角标；失败也不连环二次 mark-read（原站浮层点击通常已覆盖已读）
+      scheduleFetchInboxCounts(ok ? 700 : 1100);
+      return ok;
+    })().finally(() => {
+      inboxState.markReadInflight[tab] = null;
+    });
+    return inboxState.markReadInflight[tab];
   }
 
   function clickNativeNotiSubTab(tab) {
@@ -5294,10 +5280,8 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       if (!canPark()) return;
       if (parkNativePanelToInbox(k)) inboxState.nativeKind = k;
     }, 480);
-    setTimeout(() => {
-      if (!inboxState.open) return;
-      fetchInboxCounts().catch(() => {});
-    }, 900);
+    // 角标刷新并入 scheduleFetchInboxCounts，避免与 mark-read 路径叠打 /me
+    scheduleFetchInboxCounts(900);
   }
 
   async function ensureNativeShellOpen(kind, gen) {
@@ -5335,7 +5319,6 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       parkNativePanelToInbox("msg");
       clearLocalCategoryCount("msg");
       scheduleInboxParkRetries("msg");
-      setTimeout(() => fetchInboxCounts().catch(() => {}), 600);
       return;
     }
 
@@ -5353,7 +5336,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     if (wantKind === "noti") {
       if (shell) {
         clickNativeNotiSubTab(tab);
-        await sleepMs(48);
+        await sleepMs(32);
         if (gen !== inboxState.activateGen) return;
       }
       const parked = parkNativePanelToInbox("noti");
@@ -5364,7 +5347,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       const parked = parkNativePanelToInbox("msg");
       if (parked) inboxState.nativeKind = "msg";
       clearLocalCategoryCount("msg");
-      setTimeout(() => fetchInboxCounts().catch(() => {}), 600);
+      scheduleFetchInboxCounts(800);
     }
 
     scheduleInboxParkRetries(wantKind);
@@ -5567,7 +5550,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     if (pad) pad.classList.remove("is-inbox");
     if (box) box.hidden = true;
     inboxState.open = false;
-    setTimeout(() => fetchInboxCounts().catch(() => {}), 600);
+    scheduleFetchInboxCounts(800);
   }
 
   function clickNativeHeader(kind) {
