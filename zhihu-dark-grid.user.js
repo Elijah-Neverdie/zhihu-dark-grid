@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.20
+// @version      3.6.21
 // @description  去顶栏九宫格工具栏；文章页暗色全宽；评论藏图只留小按钮；悬停预览可滚轮缩放；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
@@ -3108,11 +3108,16 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
   const REPLY_TRI_SVG =
     '<svg class="zh-dg-tri" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.2 4.1h7.6L6 9.4 2.2 4.1z"/></svg>';
 
-  function replyExpandMatch(text) {
+  function cleanUiText(text) {
     return String(text || "")
+      .replace(/[\u200b\u200c\u200d\ufeff\u00a0]/g, "")
       .replace(/\s+/g, " ")
-      .trim()
-      .match(/^(?:展开其他|查看全部)\s*(\d+)\s*条回复/);
+      .trim();
+  }
+
+  function replyExpandMatch(text) {
+    // 原站按钮文案常夹零宽字符；不要用 $ 锚定，避免尾部图标/空白导致匹配失败
+    return cleanUiText(text).match(/^(?:展开其他|查看全部)\s*(\d+)\s*条回复/);
   }
 
   function paintReplyChip(chip, count, open) {
@@ -3126,40 +3131,61 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
   }
 
   function findReplyToggleBtn(chip, preferCollapse) {
+    // 勿用 [class*='Comment']：会误匹配到整个 Comments-container，点到别人的展开按钮
     const block =
       chip.closest?.(".zh-dg-comment-block") ||
-      chip.closest?.("[class*='CommentItem'], [class*='NestComment'], [class*='Comment']") ||
+      chip.closest?.("[class*='CommentItem'], [class*='NestComment']") ||
       chip.parentElement;
     const scope = block || document;
     const buttons = [...scope.querySelectorAll("button")].filter((b) => b !== chip && !b.classList.contains("zh-dg-reply-chip"));
+    const linked = chip._zhDgSrcBtn && document.contains(chip._zhDgSrcBtn) ? chip._zhDgSrcBtn : null;
     if (preferCollapse) {
       const collapse = buttons.find((b) => {
-        const t = String(b.textContent || "").replace(/\s+/g, " ").trim();
+        const t = cleanUiText(b.textContent);
         return /^(收起|收起回复|收起其他回复)$/.test(t) || /^收起/.test(t);
       });
       if (collapse) return collapse;
+      if (linked && /^收起/.test(cleanUiText(linked.textContent))) return linked;
+    }
+    if (linked && (replyExpandMatch(linked.textContent) || /收起|展开其他|查看全部/.test(cleanUiText(linked.textContent)))) {
+      return linked;
     }
     const expand = buttons.find((b) => !!replyExpandMatch(b.textContent));
     if (expand) return expand;
-    const linked = chip._zhDgSrcBtn;
-    if (linked && document.contains(linked)) return linked;
-    return buttons.find((b) => /收起|展开其他|查看全部/.test(String(b.textContent || ""))) || linked || null;
+    return buttons.find((b) => /收起|展开其他|查看全部/.test(cleanUiText(b.textContent))) || linked || null;
+  }
+
+  function clickNativeReplyToggle(target) {
+    if (!target) return false;
+    try {
+      // 源按钮被 clip 隐藏时，优先用原生 click()，React 更吃这一套
+      target.style.setProperty("pointer-events", "auto", "important");
+      target.click();
+      return true;
+    } catch (_) {
+      try {
+        target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
   }
 
   function isReplyExpanded(srcBtn, chip) {
-    if (chip?.classList.contains("is-open")) {
-      // 仍以源按钮文案为准校正
-    }
     if (srcBtn && document.contains(srcBtn)) {
-      const t = String(srcBtn.textContent || "").replace(/\s+/g, " ").trim();
-      if (/收起/.test(t)) return true;
+      const t = cleanUiText(srcBtn.textContent);
+      if (/^收起/.test(t) || t === "收起回复" || t === "收起其他回复") return true;
       if (replyExpandMatch(t)) return false;
     }
-    const block = chip?.closest?.(".zh-dg-comment-block") || srcBtn?.parentElement;
+    const block =
+      chip?.closest?.(".zh-dg-comment-block") ||
+      chip?.closest?.("[class*='CommentItem'], [class*='NestComment']") ||
+      srcBtn?.parentElement;
     if (!block) return !!chip?.classList.contains("is-open");
     const hasCollapse = [...block.querySelectorAll("button")].some((b) => {
       if (b === chip || b.classList.contains("zh-dg-reply-chip")) return false;
-      return /^收起/.test(String(b.textContent || "").replace(/\s+/g, " ").trim());
+      return /^收起/.test(cleanUiText(b.textContent));
     });
     if (hasCollapse) return true;
     // 展开后常见：源按钮仍写「展开…」但后面已挂上嵌套回复节点
@@ -3167,6 +3193,8 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     if (after && /Nest|nest|Child|child|Reply/.test(after.className || "") && after.childElementCount > 0) {
       return true;
     }
+    const nestInBlock = block.querySelector?.("[class*='NestComment'], [class*='ChildComment'], .NestComment");
+    if (nestInBlock && nestInBlock.childElementCount > 0) return true;
     return false;
   }
 
@@ -3233,28 +3261,27 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
             const target = findReplyToggleBtn(chip, open);
             if (!target) return;
             // 保持源按钮引用最新
-            if (replyExpandMatch(target.textContent) || /收起/.test(target.textContent || "")) {
+            if (replyExpandMatch(target.textContent) || /收起|展开其他|查看全部/.test(cleanUiText(target.textContent))) {
               chip._zhDgSrcBtn = target;
               target._zhDgChip = chip;
             }
-            try {
-              target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
-            } catch (_) {
-              target.click();
-            }
+            clickNativeReplyToggle(target);
             // 乐观翻转；原站异步切换后再按真实状态校正
             paintReplyChip(chip, chip.dataset.count, !open);
             const sync = () => {
-              const src = findReplyToggleBtn(chip, false) || chip._zhDgSrcBtn;
+              const src = findReplyToggleBtn(chip, chip.classList.contains("is-open")) || chip._zhDgSrcBtn;
               if (src) {
                 chip._zhDgSrcBtn = src;
                 src._zhDgChip = chip;
+                src.dataset.zhDgReplyCompact = "1";
+                src.classList.add("zh-dg-reply-expand-src");
               }
               paintReplyChip(chip, chip.dataset.count, isReplyExpanded(src, chip));
             };
             setTimeout(sync, 80);
-            setTimeout(sync, 320);
-            setTimeout(sync, 900);
+            setTimeout(sync, 280);
+            setTimeout(sync, 700);
+            setTimeout(sync, 1400);
           },
           true
         );
@@ -4775,9 +4802,21 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     fetchInboxCounts().catch(() => {});
   }
 
+  function isApiOnlyZhihuUrl(href) {
+    const s = String(href || "");
+    return /zhihu\.com\/api\//i.test(s) || /^https?:\/\/api\.zhihu\.com\//i.test(s);
+  }
+
   function absoluteZhihuUrl(href) {
     if (!href) return "";
-    const s = String(href);
+    let s = String(href).trim();
+    if (!s) return "";
+    // 评论 API 不能当网页打开 → 转成可跳转的评论锚点页（由后续 resolve 再精确定位）
+    const apiCmt = s.match(/\/(?:api\/v4\/)?comments?\/(\d+)/i) || s.match(/comment_v5\/(?:comment\/)?(\d+)/i);
+    if (apiCmt && isApiOnlyZhihuUrl(s)) {
+      return `https://www.zhihu.com/comment/${apiCmt[1]}`;
+    }
+    if (isApiOnlyZhihuUrl(s)) return "";
     if (/^https?:\/\//i.test(s)) return s.replace(/^http:/i, "https:");
     if (s.startsWith("//")) return "https:" + s;
     if (s.startsWith("/")) return "https://www.zhihu.com" + s;
@@ -4786,10 +4825,18 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       const mAns = s.match(/answer\/(\d+)/i);
       const mQ = s.match(/question\/(\d+)/i);
       const mC = s.match(/comment\/list\/answer\/(\d+)/i);
-      if (mC && mQ) return `https://www.zhihu.com/question/${mQ[1]}/answer/${mC[1]}`;
-      if (mAns && mQ) return `https://www.zhihu.com/question/${mQ[1]}/answer/${mAns[1]}`;
-      if (mAns) return `https://www.zhihu.com/answer/${mAns[1]}`;
+      const mCmt = s.match(/comments?\/(\d+)/i);
+      if (mC && mQ) {
+        const base = `https://www.zhihu.com/question/${mQ[1]}/answer/${mC[1]}`;
+        return mCmt ? `${base}?comment_id=${mCmt[1]}` : base;
+      }
+      if (mAns && mQ) {
+        const base = `https://www.zhihu.com/question/${mQ[1]}/answer/${mAns[1]}`;
+        return mCmt ? `${base}?comment_id=${mCmt[1]}` : base;
+      }
+      if (mAns) return mCmt ? `https://www.zhihu.com/answer/${mAns[1]}?comment_id=${mCmt[1]}` : `https://www.zhihu.com/answer/${mAns[1]}`;
       if (mQ) return `https://www.zhihu.com/question/${mQ[1]}`;
+      if (mCmt) return `https://www.zhihu.com/comment/${mCmt[1]}`;
       const mPeople = s.match(/people\/([^/?#]+)/i);
       if (mPeople) return `https://www.zhihu.com/people/${mPeople[1]}`;
       return "https://www.zhihu.com/notifications";
@@ -4800,10 +4847,70 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
   function pickInboxLink(item) {
     const c = item?.content || {};
     const t = item?.target || item?.target_source || {};
-    return (
-      absoluteZhihuUrl(c.target_link || c.link || t.target_link || t.link || t.url || item?.url || item?.target_link) ||
-      "https://www.zhihu.com/notifications"
-    );
+    const candidates = [
+      c.target_link,
+      c.link,
+      c.url,
+      t.target_link,
+      t.link,
+      t.url,
+      item?.target_link,
+      item?.url,
+    ];
+    for (const cand of candidates) {
+      const u = absoluteZhihuUrl(cand);
+      if (u && !isApiOnlyZhihuUrl(u)) return u;
+    }
+    // 尝试从对象字段拼回答页
+    const answerId =
+      t.answer_id ||
+      t.id ||
+      c.answer_id ||
+      c.target?.id ||
+      item?.answer_id ||
+      (t.type === "answer" ? t.id : "") ||
+      (item?.resource_type === "answer" ? item?.resource_id : "");
+    const qid = t.question?.id || t.question_id || c.question_id || item?.question_id;
+    const cid = item?.comment_id || item?.id || c.comment_id;
+    if (qid && answerId && /^\d+$/.test(String(answerId))) {
+      return `https://www.zhihu.com/question/${qid}/answer/${answerId}${cid ? `?comment_id=${cid}` : ""}`;
+    }
+    if (answerId && /^\d+$/.test(String(answerId)) && (t.type === "answer" || item?.resource_type === "answer")) {
+      return `https://www.zhihu.com/answer/${answerId}${cid ? `?comment_id=${cid}` : ""}`;
+    }
+    const articleId = t.article_id || (t.type === "article" ? t.id : "") || item?.article_id;
+    if (articleId && /^\d+$/.test(String(articleId))) {
+      return `https://zhuanlan.zhihu.com/p/${articleId}${cid ? `?comment_id=${cid}` : ""}`;
+    }
+    if (cid && /^\d+$/.test(String(cid))) return `https://www.zhihu.com/comment/${cid}`;
+    const token = item?.author?.member?.url_token || item?.author?.url_token || c.author?.url_token;
+    if (token) return `https://www.zhihu.com/people/${token}`;
+    return "https://www.zhihu.com/notifications";
+  }
+
+  async function resolveCommentWebUrl(commentId) {
+    const id = String(commentId || "").replace(/\D/g, "");
+    if (!id) return "";
+    const endpoints = [
+      `https://www.zhihu.com/api/v4/comment_v5/comment/${id}`,
+      `https://api.zhihu.com/comment_v5/comment/${id}`,
+      `https://www.zhihu.com/api/v4/comments/${id}`,
+    ];
+    for (const url of endpoints) {
+      try {
+        const j = await apiFetch(url);
+        if (!j || typeof j !== "object") continue;
+        const answerId =
+          j.answer_id || j.answer?.id || j.object?.id || (j.resource_type === "answer" ? j.resource_id : "");
+        const qid = j.question_id || j.question?.id || j.answer?.question?.id || j.object?.question?.id;
+        const articleId =
+          j.article_id || j.article?.id || (j.resource_type === "article" ? j.resource_id : "");
+        if (articleId) return `https://zhuanlan.zhihu.com/p/${articleId}?comment_id=${id}`;
+        if (qid && answerId) return `https://www.zhihu.com/question/${qid}/answer/${answerId}?comment_id=${id}`;
+        if (answerId) return `https://www.zhihu.com/answer/${answerId}?comment_id=${id}`;
+      } catch (_) {}
+    }
+    return `https://www.zhihu.com/comment/${id}`;
   }
 
   function normalizeInboxItems(tab, json) {
@@ -5260,10 +5367,73 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       .join("");
   }
 
+  function commentIdFromHref(href) {
+    const s = String(href || "");
+    const m =
+      s.match(/[?&#]comment_id=(\d+)/i) ||
+      s.match(/\/comment\/(\d+)(?:\/|$|\?)/i) ||
+      s.match(/\/api\/v4\/comments\/(\d+)/i) ||
+      s.match(/comment_v5\/(?:comment\/)?(\d+)/i);
+    return m ? m[1] : "";
+  }
+
+  function needsCommentResolve(href) {
+    const s = String(href || "");
+    if (!s) return false;
+    if (isApiOnlyZhihuUrl(s)) return true;
+    // 短链 /comment/id 需解析到回答/文章页，否则常无法准确进入
+    if (/zhihu\.com\/comment\/\d+/i.test(s) && !/\/answer\/|zhuanlan\.zhihu\.com\/p\//i.test(s)) return true;
+    return false;
+  }
+
+  async function openResolvedZhihuHref(href, openInNewTab) {
+    let next = absoluteZhihuUrl(href) || String(href || "");
+    const cid = commentIdFromHref(next) || commentIdFromHref(href);
+    if (cid && needsCommentResolve(next)) {
+      try {
+        const resolved = await resolveCommentWebUrl(cid);
+        if (resolved) next = resolved;
+      } catch (_) {}
+    }
+    if (!next) next = "https://www.zhihu.com/notifications";
+    if (openInNewTab) window.open(next, "_blank", "noopener");
+    else location.href = next;
+    return next;
+  }
+
+  function bindInboxLinkFix() {
+    if (bindInboxLinkFix._on) return;
+    bindInboxLinkFix._on = true;
+    document.addEventListener(
+      "click",
+      (ev) => {
+        if (ev.defaultPrevented) return;
+        if (ev.button != null && ev.button !== 0) return;
+        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+        const a = ev.target?.closest?.("a[href]");
+        if (!a) return;
+        // 侧栏消息列表 / 停靠的原站通知面板
+        const inInbox =
+          a.classList.contains("zh-dg-inbox-item") ||
+          a.closest?.("#zh-dg-inbox, .zh-dg-inbox-parked, [class*='PushNotifications'], [class*='NotificationList']");
+        if (!inInbox) return;
+        const href = a.getAttribute("href") || a.href || "";
+        if (!needsCommentResolve(href) && !isApiOnlyZhihuUrl(href)) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        openResolvedZhihuHref(href, true).catch(() => {
+          window.open(absoluteZhihuUrl(href) || "https://www.zhihu.com/notifications", "_blank", "noopener");
+        });
+      },
+      true
+    );
+  }
+
   function openInboxPanel(tab) {
     const pad = document.getElementById("zh-dg-navpad");
     const box = document.getElementById("zh-dg-inbox");
     if (!pad || !box) return;
+    bindInboxLinkFix();
     inboxState.open = true;
     inboxState.tab = tab || inboxState.tab || "reply";
     pad.classList.add("is-inbox");
@@ -5338,6 +5508,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     const pad = document.getElementById("zh-dg-navpad");
     if (!grid || grid.dataset.bound === "1") return;
     grid.dataset.bound = "1";
+    bindInboxLinkFix();
     const pop = document.getElementById("zh-dg-searchpop");
     const input = document.getElementById("zh-dg-search-input");
 
