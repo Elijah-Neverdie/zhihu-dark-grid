@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.16
+// @version      3.6.17
 // @description  去顶栏九宫格工具栏；文章页暗色全宽；评论藏图只留小按钮；悬停预览可滚轮缩放；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
@@ -16,6 +16,7 @@
 // @grant        GM_xmlhttpRequest
 // @connect      www.zhihu.com
 // @connect      zhuanlan.zhihu.com
+// @connect      api.zhihu.com
 // @connect      127.0.0.1
 // 架构：样式/网格核心已抽至 dark-grid-shared.user.js，供 Quora 子插件 @require；知乎脚本将逐步迁移至共享核心。
 // ==/UserScript==
@@ -329,23 +330,55 @@ html.zh-dg-boot-home,html.zh-dg-boot-home body,html.zh-dg-art,html.zh-dg-art bod
       headers["X-Xsrftoken"] = xsrf;
       headers["x-xsrftoken"] = xsrf;
     }
-    const res = await _fetch(url, {
-      credentials: "include",
-      ...options,
-      headers,
-    });
-    const raw = await res.text();
-    let json = null;
+    const method = (options.method || "GET").toUpperCase();
     try {
-      json = raw ? JSON.parse(raw) : null;
-    } catch (_) {}
-    if (!res.ok) {
-      const msg =
-        (json && (json.error?.message || json.message || json.msg)) ||
-        "HTTP " + res.status;
-      throw new Error(msg);
+      const res = await _fetch(url, {
+        credentials: "include",
+        ...options,
+        headers,
+      });
+      const raw = await res.text();
+      let json = null;
+      try {
+        json = raw ? JSON.parse(raw) : null;
+      } catch (_) {}
+      if (!res.ok) {
+        const msg =
+          (json && (json.error?.message || json.message || json.msg)) ||
+          "HTTP " + res.status;
+        throw new Error(msg);
+      }
+      return json != null ? json : raw;
+    } catch (err) {
+      // 跨域 api.zhihu.com 等：回退 GM
+      if (typeof GM_xmlhttpRequest !== "function") throw err;
+      return await new Promise((resolve, reject) => {
+        GM_xmlhttpRequest({
+          method,
+          url: String(url),
+          headers,
+          data: options.body,
+          anonymous: false,
+          onload: (r) => {
+            let json = null;
+            try {
+              json = r.responseText ? JSON.parse(r.responseText) : null;
+            } catch (_) {}
+            if (r.status >= 200 && r.status < 300) {
+              resolve(json != null ? json : r.responseText);
+              return;
+            }
+            reject(
+              new Error(
+                (json && (json.error?.message || json.message || json.msg)) ||
+                  "HTTP " + r.status
+              )
+            );
+          },
+          onerror: () => reject(err),
+        });
+      });
     }
-    return json != null ? json : raw;
   }
 
   async function fetchMore() {
@@ -1250,6 +1283,45 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
   background:#1a1a1a;color:#eee;padding:8px 10px;font-size:13px;outline:none
 }
 .zh-dg-searchpop input:focus{border-color:rgba(255,255,255,.28)}
+/* 侧栏消息面板：九宫格内嵌回复/私信/点赞 */
+.zh-dg-navpad.is-inbox .zh-dg-navgrid{display:none!important}
+.zh-dg-navpad.is-inbox .zh-dg-searchpop{display:none!important}
+.zh-dg-inbox{display:none;flex-direction:column;gap:8px;min-height:220px}
+.zh-dg-navpad.is-inbox .zh-dg-inbox{display:flex}
+.zh-dg-inbox-hd{display:flex;align-items:center;gap:6px}
+.zh-dg-inbox-back{
+  appearance:none;border:1px solid var(--dg-line);background:var(--dg-elev);color:#ddd;
+  border-radius:8px;width:28px;height:28px;padding:0;cursor:pointer;flex:none;font-size:14px;line-height:1
+}
+.zh-dg-inbox-back:hover{background:#323232;color:#fff}
+.zh-dg-inbox-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;flex:1}
+.zh-dg-inbox-tabs button{
+  appearance:none;border:1px solid var(--dg-line);background:var(--dg-elev);color:#cfcfcf;
+  border-radius:8px;padding:6px 4px;font-size:12px;cursor:pointer;position:relative;line-height:1.2
+}
+.zh-dg-inbox-tabs button.is-on{background:#303030;border-color:rgba(255,255,255,.3);color:#fff}
+.zh-dg-inbox-tabs button .zh-dg-inbox-badge{
+  display:none;position:absolute;top:-5px;right:-4px;min-width:14px;height:14px;padding:0 3px;
+  border-radius:999px;background:#e25555;color:#fff;font-size:9px;font-weight:700;line-height:14px;text-align:center
+}
+.zh-dg-inbox-tabs button .zh-dg-inbox-badge.is-on{display:inline-block}
+.zh-dg-inbox-list{
+  max-height:min(58vh,520px);overflow:auto;border:1px solid var(--dg-line);border-radius:10px;
+  background:#1a1a1a;padding:4px
+}
+.zh-dg-inbox-item{
+  display:block;padding:8px 8px;border-radius:8px;color:#e6e6e6!important;text-decoration:none!important;
+  border-bottom:1px solid rgba(255,255,255,.06)
+}
+.zh-dg-inbox-item:last-child{border-bottom:0}
+.zh-dg-inbox-item:hover{background:#262626}
+.zh-dg-inbox-item.is-unread{background:rgba(194,165,139,.08)}
+.zh-dg-inbox-item .t{font-size:12px;line-height:1.45;color:#ececec}
+.zh-dg-inbox-item .s{font-size:11px;line-height:1.4;color:#9a9a9a;margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.zh-dg-inbox-item .m{font-size:10px;color:#737373;margin-top:4px}
+.zh-dg-inbox-empty,.zh-dg-inbox-err{padding:18px 10px;text-align:center;color:#8a8a8a;font-size:12px;line-height:1.5}
+.zh-dg-inbox-err a{color:#d7c4b0!important}
+.zh-dg-navpad.is-inbox ~ .zh-dg-widget #zh-dg-hotlist{max-height:28vh;overflow:auto}
 /* 空网格无文字加载动画 */
 #zh-dg-grid:empty::before,
 #zh-dg-grid.is-booting::before{
@@ -4395,17 +4467,28 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     const cols = getPreferredCols() || colCount || 5;
     const kind = feedKind();
     return `
-      <div class="zh-dg-widget zh-dg-navpad">
+      <div class="zh-dg-widget zh-dg-navpad" id="zh-dg-navpad">
         <div class="zh-dg-navgrid" id="zh-dg-navgrid">
           <a class="zh-dg-navbtn${kind === "follow" ? " is-on" : ""}" data-nav="follow" href="https://www.zhihu.com/follow" title="关注">${NAV_SVG.follow}</a>
           <a class="zh-dg-navbtn${kind === "recommend" ? " is-on" : ""}" data-nav="recommend" href="https://www.zhihu.com/" title="推荐">${NAV_SVG.recommend}</a>
           <button type="button" class="zh-dg-navbtn" data-nav="search" title="搜索">${NAV_SVG.search}</button>
           <button type="button" class="zh-dg-navbtn" data-nav="add" title="添加">${NAV_SVG.add}</button>
-          <button type="button" class="zh-dg-navbtn" data-nav="noti" title="消息">${NAV_SVG.noti}<span class="zh-dg-navbadge" data-badge="noti" hidden></span></button>
-          <button type="button" class="zh-dg-navbtn" data-nav="msg" title="私信">${NAV_SVG.msg}<span class="zh-dg-navbadge" data-badge="msg" hidden></span></button>
+          <button type="button" class="zh-dg-navbtn" data-nav="noti" title="消息（回复/私信/点赞）">${NAV_SVG.noti}<span class="zh-dg-navbadge" data-badge="noti" hidden></span></button>
           <a class="zh-dg-navbtn" data-nav="creator" href="https://www.zhihu.com/creator" title="创作中心">${NAV_SVG.creator}</a>
           <button type="button" class="zh-dg-navbtn" data-nav="me" title="个人">${NAV_SVG.me}</button>
           <button type="button" class="zh-dg-navbtn" data-nav="cols" title="列数 ${COL_MIN}~${COL_MAX}（滚轮也可调）"><span class="zh-dg-navnum" data-colnum>${cols}</span></button>
+          <button type="button" class="zh-dg-navbtn" data-nav="hotjump" title="热榜">${NAV_SVG.msg}</button>
+        </div>
+        <div class="zh-dg-inbox" id="zh-dg-inbox" hidden>
+          <div class="zh-dg-inbox-hd">
+            <button type="button" class="zh-dg-inbox-back" data-inbox-back title="返回九宫格">←</button>
+            <div class="zh-dg-inbox-tabs">
+              <button type="button" data-inbox-tab="reply" class="is-on">回复<span class="zh-dg-inbox-badge" data-inbox-badge="reply"></span></button>
+              <button type="button" data-inbox-tab="msg">私信<span class="zh-dg-inbox-badge" data-inbox-badge="msg"></span></button>
+              <button type="button" data-inbox-tab="like">点赞<span class="zh-dg-inbox-badge" data-inbox-badge="like"></span></button>
+            </div>
+          </div>
+          <div class="zh-dg-inbox-list" id="zh-dg-inbox-list"><div class="zh-dg-inbox-empty">加载中…</div></div>
         </div>
         <div class="zh-dg-searchpop" id="zh-dg-searchpop">
           <input type="search" id="zh-dg-search-input" placeholder="搜索知乎" autocomplete="off" />
@@ -4439,12 +4522,71 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     btn.classList.add("has-badge");
   }
 
+  function setInboxTabBadge(kind, n) {
+    const el = document.querySelector(`[data-inbox-badge="${kind}"]`);
+    if (!el) return;
+    const num = Number(n) || 0;
+    if (num <= 0) {
+      el.textContent = "";
+      el.classList.remove("is-on");
+      return;
+    }
+    el.textContent = num > 99 ? "99+" : String(num);
+    el.classList.add("is-on");
+  }
+
+  const inboxState = {
+    open: false,
+    tab: "reply",
+    counts: { reply: 0, msg: 0, like: 0 },
+    cache: { reply: null, msg: null, like: null },
+    loading: false,
+  };
+
+  function fmtInboxCount(n) {
+    const num = Number(n) || 0;
+    if (num <= 0) return "";
+    return num > 99 ? "99+" : String(num);
+  }
+
+  function applyInboxCounts(counts) {
+    inboxState.counts = {
+      reply: Number(counts?.reply) || 0,
+      msg: Number(counts?.msg) || 0,
+      like: Number(counts?.like) || 0,
+    };
+    const total = inboxState.counts.reply + inboxState.counts.msg + inboxState.counts.like;
+    setNavBadge("noti", fmtInboxCount(total));
+    setInboxTabBadge("reply", inboxState.counts.reply);
+    setInboxTabBadge("msg", inboxState.counts.msg);
+    setInboxTabBadge("like", inboxState.counts.like);
+  }
+
+  async function fetchInboxCounts() {
+    try {
+      const me = await apiFetch("https://www.zhihu.com/api/v4/me");
+      applyInboxCounts({
+        reply: me?.default_notifications_count,
+        msg: me?.messages_count,
+        like: me?.vote_thank_notifications_count,
+      });
+      return inboxState.counts;
+    } catch (_) {
+      // 回退：仍尝试从顶栏角标同步
+      syncNativeBadgesToNav();
+      return inboxState.counts;
+    }
+  }
+
   function syncNativeBadgesToNav() {
     const header =
       document.querySelector(".AppHeader") ||
       document.querySelector("header[role=banner]") ||
       document.querySelector("header");
-    if (!header) return;
+    if (!header) {
+      fetchInboxCounts().catch(() => {});
+      return;
+    }
     let noti = "";
     let msg = "";
     header.querySelectorAll("a, button, [role='button']").forEach((el) => {
@@ -4458,8 +4600,243 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       if (/消息|通知|notification/i.test(aria) || /\/notifications/.test(href)) noti = val;
       if (/私信|message|inbox/i.test(aria) || /\/messages|\/inbox/.test(href)) msg = val;
     });
-    setNavBadge("noti", noti);
-    setNavBadge("msg", msg);
+    // 顶栏有数字时先合成一个总数；最终以 /api/v4/me 为准
+    if (noti || msg) {
+      const a = parseInt(String(noti).replace(/\D/g, ""), 10) || 0;
+      const b = parseInt(String(msg).replace(/\D/g, ""), 10) || 0;
+      if (!inboxState.counts.reply && !inboxState.counts.msg && !inboxState.counts.like) {
+        setNavBadge("noti", fmtInboxCount(a + b));
+      }
+    }
+    fetchInboxCounts().catch(() => {});
+  }
+
+  function absoluteZhihuUrl(href) {
+    if (!href) return "";
+    const s = String(href);
+    if (/^https?:\/\//i.test(s)) return s.replace(/^http:/i, "https:");
+    if (s.startsWith("//")) return "https:" + s;
+    if (s.startsWith("/")) return "https://www.zhihu.com" + s;
+    if (/^zhihu:\/\//i.test(s)) {
+      // 粗略映射常见 deep link
+      const mAns = s.match(/answer\/(\d+)/i);
+      const mQ = s.match(/question\/(\d+)/i);
+      const mC = s.match(/comment\/list\/answer\/(\d+)/i);
+      if (mC && mQ) return `https://www.zhihu.com/question/${mQ[1]}/answer/${mC[1]}`;
+      if (mAns && mQ) return `https://www.zhihu.com/question/${mQ[1]}/answer/${mAns[1]}`;
+      if (mAns) return `https://www.zhihu.com/answer/${mAns[1]}`;
+      if (mQ) return `https://www.zhihu.com/question/${mQ[1]}`;
+      const mPeople = s.match(/people\/([^/?#]+)/i);
+      if (mPeople) return `https://www.zhihu.com/people/${mPeople[1]}`;
+      return "https://www.zhihu.com/notifications";
+    }
+    return s;
+  }
+
+  function pickInboxLink(item) {
+    const c = item?.content || {};
+    const t = item?.target || item?.target_source || {};
+    return (
+      absoluteZhihuUrl(c.target_link || c.link || t.target_link || t.link || t.url || item?.url || item?.target_link) ||
+      "https://www.zhihu.com/notifications"
+    );
+  }
+
+  function normalizeInboxItems(tab, json) {
+    const rows = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
+    const out = [];
+    for (const raw of rows) {
+      if (!raw || typeof raw !== "object") continue;
+      if (tab === "msg") {
+        const p = raw.participant || raw.participant_ids || raw.peer || raw.other || raw.member || {};
+        const name = p.name || raw.name || raw.title || cText(raw.content) || "私信会话";
+        const preview =
+          raw.content?.preview ||
+          raw.snippet ||
+          raw.last_message?.content ||
+          raw.message?.content ||
+          raw.content?.text ||
+          raw.text ||
+          "";
+        const id = raw.id || raw.hash_id || p.url_token || p.id || "";
+        const href = absoluteZhihuUrl(
+          raw.url ||
+            raw.target_link ||
+            (id ? `https://www.zhihu.com/messages/${id}` : "https://www.zhihu.com/messages")
+        );
+        out.push({
+          title: String(name).trim() || "私信",
+          sub: String(preview || "").replace(/\s+/g, " ").trim(),
+          meta: raw.updated_time || raw.created_time || raw.created || "",
+          href,
+          unread: !!(raw.unread_count || raw.is_unread || raw.unread),
+        });
+        continue;
+      }
+      const content = raw.content || {};
+      const actors = content.actors || raw.operators || [];
+      const actorName = actors[0]?.name || raw.head?.author?.name || "";
+      const title =
+        content.title ||
+        [actorName, content.verb || content.action_name || ""].filter(Boolean).join(" ") ||
+        content.sub_title ||
+        raw.detail_title ||
+        "通知";
+      const sub =
+        content.text ||
+        content.excerpt ||
+        content.headline ||
+        raw.target_source?.text ||
+        raw.target?.title ||
+        content.target?.title ||
+        "";
+      out.push({
+        title: String(title).replace(/\s+/g, " ").trim(),
+        sub: String(sub || "")
+          .replace(/<[^>]+>/g, "")
+          .replace(/\s+/g, " ")
+          .trim(),
+        meta: raw.created || raw.created_time || raw.create_time || raw.updated_time || "",
+        href: pickInboxLink(raw),
+        unread: raw.is_read === false || raw.is_unread === true,
+      });
+    }
+    return out;
+  }
+
+  function cText(v) {
+    if (v == null) return "";
+    if (typeof v === "string") return v;
+    if (typeof v === "object") return v.text || v.preview || v.title || "";
+    return String(v);
+  }
+
+  function fmtInboxTime(v) {
+    const n = Number(v);
+    if (!n) return "";
+    const ms = n > 1e12 ? n : n * 1000;
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = (x) => String(x).padStart(2, "0");
+    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  async function apiFetchFirst(urls) {
+    let lastErr = null;
+    for (const url of urls) {
+      try {
+        const json = await apiFetch(url);
+        if (json && (Array.isArray(json.data) || Array.isArray(json) || json.msg || json.paging)) {
+          return { url, json };
+        }
+        if (json) return { url, json };
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw lastErr || new Error("全部接口失败");
+  }
+
+  async function loadInboxTab(tab, force) {
+    const list = document.getElementById("zh-dg-inbox-list");
+    if (!list) return;
+    if (!force && inboxState.cache[tab]) {
+      renderInboxList(tab, inboxState.cache[tab]);
+      return;
+    }
+    list.innerHTML = `<div class="zh-dg-inbox-empty">加载中…</div>`;
+    inboxState.loading = true;
+    try {
+      let urls = [];
+      if (tab === "reply") {
+        urls = [
+          "https://www.zhihu.com/api/v4/notifications/v2/recent?limit=20&include=data%5B*%5D.content%2Cexcerpt%2Cheadline",
+          "https://api.zhihu.com/notifications/v3/timeline/entry/comment?limit=20",
+          "https://www.zhihu.com/api/v3/notifications?type=default&limit=20",
+        ];
+      } else if (tab === "like") {
+        urls = [
+          "https://api.zhihu.com/notifications/v3/timeline/entry/like?limit=20",
+          "https://www.zhihu.com/api/v3/notifications?type=vote_thank&limit=20",
+          "https://www.zhihu.com/api/v4/notifications/v2/recent?limit=20&include=data%5B*%5D.content%2Cexcerpt%2Cheadline",
+        ];
+      } else {
+        urls = [
+          "https://api.zhihu.com/messages?limit=20",
+          "https://www.zhihu.com/api/v4/inbox?limit=20",
+          "https://www.zhihu.com/api/v4/messages?limit=20",
+          "https://www.zhihu.com/api/v4/chat",
+        ];
+      }
+      const { json } = await apiFetchFirst(urls);
+      let items = normalizeInboxItems(tab, json);
+      // like tab若打到 recent，尽量筛赞同类
+      if (tab === "like" && items.length && /notifications\/v2\/recent/.test(String(urls[0]))) {
+        const filtered = items.filter((it) => /赞同|喜欢|感谢|收藏|认可/.test(it.title + it.sub));
+        if (filtered.length) items = filtered;
+      }
+      if (tab === "reply" && items.length) {
+        const filtered = items.filter((it) => !/赞同了|喜欢了|感谢了/.test(it.title));
+        if (filtered.length) items = filtered;
+      }
+      inboxState.cache[tab] = items;
+      renderInboxList(tab, items);
+    } catch (e) {
+      const more =
+        tab === "msg"
+          ? "https://www.zhihu.com/messages"
+          : tab === "like"
+            ? "https://www.zhihu.com/notifications"
+            : "https://www.zhihu.com/notifications";
+      list.innerHTML = `<div class="zh-dg-inbox-err">加载失败：${esc(String(e && e.message || e))}<br/><a href="${more}" target="_blank" rel="noopener">打开原站页面</a></div>`;
+    } finally {
+      inboxState.loading = false;
+    }
+  }
+
+  function renderInboxList(tab, items) {
+    const list = document.getElementById("zh-dg-inbox-list");
+    if (!list) return;
+    if (!items || !items.length) {
+      const more =
+        tab === "msg" ? "https://www.zhihu.com/messages" : "https://www.zhihu.com/notifications";
+      list.innerHTML = `<div class="zh-dg-inbox-empty">暂无内容<br/><a href="${more}" target="_blank" rel="noopener" style="color:#d7c4b0">去原站看看</a></div>`;
+      return;
+    }
+    list.innerHTML = items
+      .map((it) => {
+        const meta = fmtInboxTime(it.meta);
+        return `<a class="zh-dg-inbox-item${it.unread ? " is-unread" : ""}" href="${esc(it.href)}" target="_blank" rel="noopener">
+          <div class="t">${esc(it.title)}</div>
+          ${it.sub ? `<div class="s">${esc(it.sub)}</div>` : ""}
+          ${meta ? `<div class="m">${esc(meta)}</div>` : ""}
+        </a>`;
+      })
+      .join("");
+  }
+
+  function openInboxPanel(tab) {
+    const pad = document.getElementById("zh-dg-navpad");
+    const box = document.getElementById("zh-dg-inbox");
+    if (!pad || !box) return;
+    inboxState.open = true;
+    inboxState.tab = tab || inboxState.tab || "reply";
+    pad.classList.add("is-inbox");
+    box.hidden = false;
+    pad.querySelectorAll("[data-inbox-tab]").forEach((btn) => {
+      btn.classList.toggle("is-on", btn.getAttribute("data-inbox-tab") === inboxState.tab);
+    });
+    document.getElementById("zh-dg-searchpop")?.classList.remove("is-open");
+    fetchInboxCounts().catch(() => {});
+    loadInboxTab(inboxState.tab, true);
+  }
+
+  function closeInboxPanel() {
+    const pad = document.getElementById("zh-dg-navpad");
+    const box = document.getElementById("zh-dg-inbox");
+    if (pad) pad.classList.remove("is-inbox");
+    if (box) box.hidden = true;
+    inboxState.open = false;
   }
 
   function clickNativeHeader(kind) {
@@ -4498,6 +4875,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
 
   function bindSideNav() {
     const grid = document.getElementById("zh-dg-navgrid");
+    const pad = document.getElementById("zh-dg-navpad");
     if (!grid || grid.dataset.bound === "1") return;
     grid.dataset.bound = "1";
     const pop = document.getElementById("zh-dg-searchpop");
@@ -4509,6 +4887,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       const nav = btn.getAttribute("data-nav");
       if (nav === "search") {
         ev.preventDefault();
+        closeInboxPanel();
         const open = !pop?.classList.contains("is-open");
         pop?.classList.toggle("is-open", open);
         if (open) setTimeout(() => input?.focus(), 30);
@@ -4521,12 +4900,14 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       }
       if (nav === "noti") {
         ev.preventDefault();
-        if (!clickNativeHeader("noti")) location.href = "https://www.zhihu.com/notifications";
+        ev.stopPropagation();
+        openInboxPanel("reply");
         return;
       }
-      if (nav === "msg") {
+      if (nav === "hotjump") {
         ev.preventDefault();
-        if (!clickNativeHeader("msg")) location.href = "https://www.zhihu.com/messages";
+        closeInboxPanel();
+        document.getElementById("zh-dg-hotlist")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
         return;
       }
       if (nav === "me") {
@@ -4545,6 +4926,26 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       if (nav === "follow" || nav === "recommend") {
         // 交由原链接跳转；路由监听会重置网格
         pop?.classList.remove("is-open");
+        closeInboxPanel();
+      }
+    });
+
+    pad?.addEventListener("click", (ev) => {
+      const back = ev.target.closest?.("[data-inbox-back]");
+      if (back) {
+        ev.preventDefault();
+        closeInboxPanel();
+        return;
+      }
+      const tabBtn = ev.target.closest?.("[data-inbox-tab]");
+      if (tabBtn) {
+        ev.preventDefault();
+        const tab = tabBtn.getAttribute("data-inbox-tab") || "reply";
+        inboxState.tab = tab;
+        pad.querySelectorAll("[data-inbox-tab]").forEach((b) => {
+          b.classList.toggle("is-on", b === tabBtn);
+        });
+        loadInboxTab(tab, false);
       }
     });
 
@@ -4579,6 +4980,14 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       },
       true
     );
+
+    if (!bindSideNav._countTimer) {
+      bindSideNav._countTimer = setInterval(() => {
+        if (!isHome() || !document.body?.classList.contains("zh-dg-v2")) return;
+        fetchInboxCounts().catch(() => {});
+      }, 45000);
+      fetchInboxCounts().catch(() => {});
+    }
   }
 
   function ensureSidePanel() {
@@ -4595,13 +5004,14 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     } else if (side.parentElement !== layout) {
       layout.appendChild(side);
     }
-    if (!side.querySelector("#zh-dg-navgrid") || !side.querySelector("#zh-dg-hotlist")) {
+    if (!side.querySelector("#zh-dg-navgrid") || !side.querySelector("#zh-dg-hotlist") || !side.querySelector("#zh-dg-inbox")) {
       side.innerHTML = sidePanelHTML();
       loadHotList();
     }
     bindSideNav();
     updateColNumBadge();
     syncNativeBadgesToNav();
+    fetchInboxCounts().catch(() => {});
     placeSideBelowHeader();
     return side;
   }
