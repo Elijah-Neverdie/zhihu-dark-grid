@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.17
+// @version      3.6.18
 // @description  去顶栏九宫格工具栏；文章页暗色全宽；评论藏图只留小按钮；悬停预览可滚轮缩放；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
@@ -1583,7 +1583,12 @@ html.zh-dg-art .Comments-container .CommentContent + div{
   margin-top:2px!important;padding-top:0!important;padding-bottom:0!important
 }
 html.zh-dg-art .zh-dg-comment-block{margin:0 0 6px!important;padding:0 12px!important}
-html.zh-dg-art .zh-dg-reply-expand-src{display:none!important}
+/* 源按钮视觉隐藏但仍可程序点击（display:none 会导致二次收起失效） */
+html.zh-dg-art .zh-dg-reply-expand-src{
+  position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;
+  overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important;
+  opacity:0!important;pointer-events:none!important
+}
 /* 日期/地区原位不动；展开芯片紧跟其后，不右对齐到行尾 */
 html.zh-dg-art .zh-dg-comment-datehost{
   display:inline-flex!important;align-items:center!important;flex-wrap:nowrap!important;gap:6px!important
@@ -1591,13 +1596,23 @@ html.zh-dg-art .zh-dg-comment-datehost{
 html.zh-dg-art .Modal-content button.zh-dg-reply-chip,
 html.zh-dg-art [class*="Modal-content"] button.zh-dg-reply-chip,
 html.zh-dg-art .zh-dg-comment-overlay button.zh-dg-reply-chip,
-html.zh-dg-art .zh-dg-reply-chip{
+html.zh-dg-art .zh-dg-reply-chip,
+body.zh-dg-v2 .zh-dg-reply-chip{
   margin:0!important;flex:0 0 auto!important;border:0!important;background:transparent!important;
   color:#c2a58b!important;font-size:12px!important;line-height:1.2!important;padding:0!important;
-  cursor:pointer!important;box-shadow:none!important;opacity:1!important;display:inline!important
+  cursor:pointer!important;box-shadow:none!important;opacity:1!important;
+  display:inline-flex!important;align-items:center!important;gap:3px!important;vertical-align:middle!important
 }
 html.zh-dg-art .Modal-content button.zh-dg-reply-chip:hover,
-html.zh-dg-art .zh-dg-reply-chip:hover{color:#ecd9c8!important}
+html.zh-dg-art .zh-dg-reply-chip:hover,
+body.zh-dg-v2 .zh-dg-reply-chip:hover{color:#ecd9c8!important}
+html.zh-dg-art .zh-dg-reply-chip .zh-dg-tri,
+body.zh-dg-v2 .zh-dg-reply-chip .zh-dg-tri{
+  width:12px!important;height:12px!important;flex:none!important;display:block!important;
+  fill:currentColor!important;stroke:none!important;transition:transform .16s ease;transform-origin:50% 55%
+}
+html.zh-dg-art .zh-dg-reply-chip.is-open .zh-dg-tri,
+body.zh-dg-v2 .zh-dg-reply-chip.is-open .zh-dg-tri{transform:rotate(180deg)}
 html.zh-dg-art .Modal-content > *,
 html.zh-dg-art [class*="Modal-content"] > *,
 html.zh-dg-art .Modal-content div,
@@ -3073,23 +3088,85 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     });
   }
 
+  const REPLY_TRI_SVG =
+    '<svg class="zh-dg-tri" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.2 4.1h7.6L6 9.4 2.2 4.1z"/></svg>';
+
+  function replyExpandMatch(text) {
+    return String(text || "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .match(/^(?:展开其他|查看全部)\s*(\d+)\s*条回复/);
+  }
+
+  function paintReplyChip(chip, count, open) {
+    if (!chip) return;
+    if (count) chip.dataset.count = String(count);
+    const n = chip.dataset.count || count || "";
+    chip.classList.toggle("is-open", !!open);
+    chip.setAttribute("aria-expanded", open ? "true" : "false");
+    chip.setAttribute("title", open ? "收起回复" : "展开回复");
+    chip.innerHTML = `<span class="zh-dg-reply-num">${esc(String(n))}</span>${REPLY_TRI_SVG}`;
+  }
+
+  function findReplyToggleBtn(chip, preferCollapse) {
+    const block =
+      chip.closest?.(".zh-dg-comment-block") ||
+      chip.closest?.("[class*='CommentItem'], [class*='NestComment'], [class*='Comment']") ||
+      chip.parentElement;
+    const scope = block || document;
+    const buttons = [...scope.querySelectorAll("button")].filter((b) => b !== chip && !b.classList.contains("zh-dg-reply-chip"));
+    if (preferCollapse) {
+      const collapse = buttons.find((b) => {
+        const t = String(b.textContent || "").replace(/\s+/g, " ").trim();
+        return /^(收起|收起回复|收起其他回复)$/.test(t) || /^收起/.test(t);
+      });
+      if (collapse) return collapse;
+    }
+    const expand = buttons.find((b) => !!replyExpandMatch(b.textContent));
+    if (expand) return expand;
+    const linked = chip._zhDgSrcBtn;
+    if (linked && document.contains(linked)) return linked;
+    return buttons.find((b) => /收起|展开其他|查看全部/.test(String(b.textContent || ""))) || linked || null;
+  }
+
+  function isReplyExpanded(srcBtn, chip) {
+    if (chip?.classList.contains("is-open")) {
+      // 仍以源按钮文案为准校正
+    }
+    if (srcBtn && document.contains(srcBtn)) {
+      const t = String(srcBtn.textContent || "").replace(/\s+/g, " ").trim();
+      if (/收起/.test(t)) return true;
+      if (replyExpandMatch(t)) return false;
+    }
+    const block = chip?.closest?.(".zh-dg-comment-block") || srcBtn?.parentElement;
+    if (!block) return !!chip?.classList.contains("is-open");
+    const hasCollapse = [...block.querySelectorAll("button")].some((b) => {
+      if (b === chip || b.classList.contains("zh-dg-reply-chip")) return false;
+      return /^收起/.test(String(b.textContent || "").replace(/\s+/g, " ").trim());
+    });
+    if (hasCollapse) return true;
+    // 展开后常见：源按钮仍写「展开…」但后面已挂上嵌套回复节点
+    const after = srcBtn?.nextElementSibling;
+    if (after && /Nest|nest|Child|child|Reply/.test(after.className || "") && after.childElementCount > 0) {
+      return true;
+    }
+    return false;
+  }
+
   function compactReplyExpanders(root) {
     const scope = root && root.querySelectorAll ? root : document;
     scope.querySelectorAll("button").forEach((btn) => {
+      if (btn.classList.contains("zh-dg-reply-chip")) return;
       if (btn.dataset.zhDgReplyCompact === "1") {
-        const m = String(btn.textContent || "")
-          .replace(/\s+/g, " ")
-          .trim()
-          .match(/^(?:展开其他|查看全部)\s*(\d+)\s*条回复/);
         const chip = btn._zhDgChip;
         if (chip) {
-          if (m) chip.textContent = m[1] + "▽";
-          else if (/收起/.test(btn.textContent || "")) chip.textContent = "收起";
+          const m = replyExpandMatch(btn.textContent);
+          if (m) chip.dataset.count = m[1];
+          paintReplyChip(chip, chip.dataset.count, isReplyExpanded(btn, chip));
         }
         return;
       }
-      const raw = String(btn.textContent || "").replace(/\s+/g, " ").trim();
-      const m = raw.match(/^(?:展开其他|查看全部)\s*(\d+)\s*条回复/);
+      const m = replyExpandMatch(btn.textContent);
       if (!m) return;
       const main = btn.previousElementSibling;
       if (!main) return;
@@ -3106,7 +3183,12 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       btn.dataset.zhDgReplyCompact = "1";
       btn.classList.add("zh-dg-reply-expand-src");
       const block = btn.parentElement;
-      if (block) block.classList.add("zh-dg-comment-block");
+      if (block) {
+        block.classList.add("zh-dg-comment-block");
+        if (getComputedStyle(block).position === "static") {
+          block.style.setProperty("position", "relative");
+        }
+      }
       // 芯片挂到日期/地区那一侧，紧跟原文；不要改整行 flex，也不要 margin-left:auto 顶到最右侧
       const dateHost =
         [...meta.children].find((c) => {
@@ -3119,29 +3201,64 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
         meta.firstElementChild ||
         meta;
       dateHost.classList.add("zh-dg-comment-datehost");
-      if (!dateHost.querySelector(".zh-dg-reply-chip") && !meta.querySelector(".zh-dg-reply-chip")) {
-        const chip = document.createElement("button");
+      let chip = dateHost.querySelector(".zh-dg-reply-chip") || meta.querySelector(".zh-dg-reply-chip");
+      if (!chip) {
+        chip = document.createElement("button");
         chip.type = "button";
         chip.className = "zh-dg-reply-chip";
-        chip.textContent = m[1] + "▽";
-        chip.style.setProperty("color", "#c2a58b", "important");
-        chip.style.setProperty("background", "transparent", "important");
-        chip.style.setProperty("border", "0", "important");
-        chip.style.setProperty("margin", "0 0 0 6px", "important");
-        chip.style.setProperty("font-size", "12px", "important");
-        chip.style.setProperty("cursor", "pointer", "important");
+        chip.dataset.count = m[1];
         chip.addEventListener(
           "click",
           (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
-            btn.click();
+            const open = chip.classList.contains("is-open");
+            const target = findReplyToggleBtn(chip, open);
+            if (!target) return;
+            // 保持源按钮引用最新
+            if (replyExpandMatch(target.textContent) || /收起/.test(target.textContent || "")) {
+              chip._zhDgSrcBtn = target;
+              target._zhDgChip = chip;
+            }
+            try {
+              target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+            } catch (_) {
+              target.click();
+            }
+            // 乐观翻转；原站异步切换后再按真实状态校正
+            paintReplyChip(chip, chip.dataset.count, !open);
+            const sync = () => {
+              const src = findReplyToggleBtn(chip, false) || chip._zhDgSrcBtn;
+              if (src) {
+                chip._zhDgSrcBtn = src;
+                src._zhDgChip = chip;
+              }
+              paintReplyChip(chip, chip.dataset.count, isReplyExpanded(src, chip));
+            };
+            setTimeout(sync, 80);
+            setTimeout(sync, 320);
+            setTimeout(sync, 900);
           },
           true
         );
         dateHost.appendChild(chip);
-        btn._zhDgChip = chip;
       }
+      chip.dataset.count = m[1];
+      chip._zhDgSrcBtn = btn;
+      btn._zhDgChip = chip;
+      paintReplyChip(chip, m[1], isReplyExpanded(btn, chip));
+    });
+
+    // 收起后原「展开」按钮可能被重建：把悬空芯片重新挂上源按钮
+    scope.querySelectorAll(".zh-dg-reply-chip").forEach((chip) => {
+      const src = findReplyToggleBtn(chip, chip.classList.contains("is-open"));
+      if (src) {
+        chip._zhDgSrcBtn = src;
+        src._zhDgChip = chip;
+        src.dataset.zhDgReplyCompact = "1";
+        src.classList.add("zh-dg-reply-expand-src");
+      }
+      paintReplyChip(chip, chip.dataset.count, isReplyExpanded(src, chip));
     });
   }
 
