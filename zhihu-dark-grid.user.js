@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.21
+// @version      3.6.22
 // @description  去顶栏九宫格工具栏；文章页暗色全宽；评论藏图只留小按钮；悬停预览可滚轮缩放；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
@@ -4703,6 +4703,10 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     cache: { reply: null, msg: null, like: null },
     suppressUntil: { reply: 0, msg: 0, like: 0 },
     loading: false,
+    // 当前停靠的原站浮层类型：msg | noti | null（用于 reply↔like 复用，避免反复开关）
+    nativeKind: null,
+    // 切换世代号：快速连点时丢弃过期的 activate
+    activateGen: 0,
   };
 
   function fmtInboxCount(n) {
@@ -5068,7 +5072,10 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     if (!shell) return false;
     document.body.classList.add("zh-dg-inbox-dock");
     host.classList.add("is-native-dock");
-    host.innerHTML = "";
+    // 已停靠同一浮层时只刷新几何，避免反复清空宿主造成闪烁
+    if (!shell.classList.contains("zh-dg-inbox-parked") || host.childElementCount) {
+      host.innerHTML = "";
+    }
     const rect = host.getBoundingClientRect();
     shell.classList.add("zh-dg-inbox-parked");
     shell.style.setProperty("position", "fixed", "important");
@@ -5081,6 +5088,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     shell.style.setProperty("max-height", "none", "important");
     shell.style.setProperty("margin", "0", "important");
     shell.style.setProperty("transform", "none", "important");
+    inboxState.nativeKind = kind === "msg" ? "msg" : kind === "noti" ? "noti" : inboxState.nativeKind;
     return true;
   }
 
@@ -5174,13 +5182,23 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
         body: { notification_type: typeKey },
       },
     ];
-    for (const a of attempts) {
+    const postOne = async (a) => {
+      const method = (a.method || "POST").toUpperCase();
+      const opts = { method, headers: { ...headers } };
+      if (a.body != null) opts.body = JSON.stringify(a.body);
+      else opts.body = "{}";
+      await apiFetch(a.url, opts);
+      return true;
+    };
+    // 前 4 个并行竞速，避免串行失败拖到秒级
+    const primary = attempts.slice(0, 4).map((a) => postOne(a));
+    try {
+      await Promise.any(primary);
+      return true;
+    } catch (_) {}
+    for (const a of attempts.slice(4)) {
       try {
-        const method = (a.method || "POST").toUpperCase();
-        const opts = { method, headers: { ...headers } };
-        if (a.body != null) opts.body = JSON.stringify(a.body);
-        else opts.body = "{}";
-        await apiFetch(a.url, opts);
+        await postOne(a);
         return true;
       } catch (_) {}
     }
@@ -5205,9 +5223,10 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
   async function markCategoryReadAndRefresh(tab) {
     if (tab === "msg") {
       clearLocalCategoryCount("msg");
-      setTimeout(() => fetchInboxCounts().catch(() => {}), 800);
+      setTimeout(() => fetchInboxCounts().catch(() => {}), 600);
       return;
     }
+    // 乐观清角标立刻生效；网络已读与刷新不挡切换
     clearLocalCategoryCount(tab);
     let ok = false;
     try {
@@ -5215,7 +5234,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     } catch (_) {
       ok = false;
     }
-    await sleepMs(ok ? 350 : 700);
+    await sleepMs(ok ? 120 : 280);
     try {
       await fetchInboxCounts();
     } catch (_) {}
@@ -5225,7 +5244,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       try {
         await markCategoryReadViaApi(tab);
       } catch (_) {}
-      await sleepMs(500);
+      await sleepMs(220);
       try {
         await fetchInboxCounts();
       } catch (_) {}
@@ -5236,51 +5255,130 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     }
   }
 
-  async function activateNativeInboxTab(tab) {
-    clearInboxParkedStyles();
-    document.body.classList.add("zh-dg-inbox-dock");
-    const list = document.getElementById("zh-dg-inbox-list");
-    if (list) list.innerHTML = `<div class="zh-dg-inbox-empty">正在打开原站消息…</div>`;
+  function clickNativeNotiSubTab(tab) {
+    const nativeTab = findNativeNotiTab(tab);
+    if (!nativeTab) return false;
+    try {
+      nativeTab.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+    } catch (_) {
+      try {
+        nativeTab.click();
+      } catch (__) {
+        return false;
+      }
+    }
+    return true;
+  }
 
-    if (tab === "msg") {
-      // 先关掉通知浮层，再开私信
-      if (findOpenNativeInboxShell("noti")) clickNativeHeader("noti");
-      await sleepMs(120);
-      clickNativeHeader("msg");
-      for (let i = 0; i < 12; i++) {
-        await sleepMs(120);
-        if (parkNativePanelToInbox("msg")) break;
+  async function waitForNativeShell(kind, timeoutMs, intervalMs) {
+    const limit = Math.max(80, Number(timeoutMs) || 600);
+    const step = Math.max(16, Number(intervalMs) || 40);
+    const start = Date.now();
+    let shell = findOpenNativeInboxShell(kind);
+    while (!shell && Date.now() - start < limit) {
+      await sleepMs(step);
+      shell = findOpenNativeInboxShell(kind);
+    }
+    return shell;
+  }
+
+  function scheduleInboxParkRetries(kind) {
+    const k = kind === "msg" ? "msg" : "noti";
+    const canPark = () =>
+      inboxState.open && (inboxState.nativeKind == null || inboxState.nativeKind === k);
+    setTimeout(() => {
+      if (!canPark()) return;
+      if (parkNativePanelToInbox(k)) inboxState.nativeKind = k;
+    }, 180);
+    setTimeout(() => {
+      if (!canPark()) return;
+      if (parkNativePanelToInbox(k)) inboxState.nativeKind = k;
+    }, 480);
+    setTimeout(() => {
+      if (!inboxState.open) return;
+      fetchInboxCounts().catch(() => {});
+    }, 900);
+  }
+
+  async function ensureNativeShellOpen(kind, gen) {
+    const open = findOpenNativeInboxShell(kind);
+    if (open) return open;
+    const other = kind === "msg" ? "noti" : "msg";
+    if (findOpenNativeInboxShell(other)) {
+      clickNativeHeader(other);
+      await sleepMs(40);
+      if (gen !== inboxState.activateGen) return null;
+    }
+    clickNativeHeader(kind);
+    return waitForNativeShell(kind, 640, 40);
+  }
+
+  async function activateNativeInboxTab(tab) {
+    const gen = ++inboxState.activateGen;
+    const wantKind = tab === "msg" ? "msg" : "noti";
+    const list = document.getElementById("zh-dg-inbox-list");
+    document.body.classList.add("zh-dg-inbox-dock");
+
+    // 快路径：通知浮层已开时，reply↔like 只点原站子标签，不再关开浮层
+    if (wantKind === "noti") {
+      const existing = findOpenNativeInboxShell("noti");
+      if (existing) {
+        inboxState.nativeKind = "noti";
+        parkNativePanelToInbox("noti");
+        clickNativeNotiSubTab(tab);
+        markCategoryReadAndRefresh(tab).catch(() => {});
+        scheduleInboxParkRetries("noti");
+        return;
       }
-    } else {
-      if (findOpenNativeInboxShell("msg")) clickNativeHeader("msg");
-      await sleepMs(120);
-      if (!findOpenNativeInboxShell("noti")) clickNativeHeader("noti");
-      for (let i = 0; i < 14; i++) {
-        await sleepMs(120);
-        if (findOpenNativeInboxShell("noti")) break;
-      }
-      const nativeTab = findNativeNotiTab(tab);
-      if (nativeTab) {
-        try {
-          nativeTab.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
-        } catch (_) {
-          nativeTab.click();
-        }
-        await sleepMs(220);
-      }
-      parkNativePanelToInbox("noti");
-      // 确保已读：原站点标签 + API 兜底（含乐观清角标/标题）
-      await markCategoryReadAndRefresh(tab);
+    } else if (findOpenNativeInboxShell("msg")) {
+      inboxState.nativeKind = "msg";
+      parkNativePanelToInbox("msg");
+      clearLocalCategoryCount("msg");
+      scheduleInboxParkRetries("msg");
+      setTimeout(() => fetchInboxCounts().catch(() => {}), 600);
+      return;
     }
 
-    setTimeout(() => parkNativePanelToInbox(tab === "msg" ? "msg" : "noti"), 400);
-    setTimeout(() => parkNativePanelToInbox(tab === "msg" ? "msg" : "noti"), 900);
-    setTimeout(() => fetchInboxCounts().catch(() => {}), 1600);
+    // 跨浮层（消息↔私信）才清停靠并重开
+    if (inboxState.nativeKind && inboxState.nativeKind !== wantKind) {
+      clearInboxParkedStyles();
+      document.body.classList.add("zh-dg-inbox-dock");
+    }
+    inboxState.nativeKind = null;
+    if (list) list.innerHTML = `<div class="zh-dg-inbox-empty">正在打开原站消息…</div>`;
 
-    // 若原站浮层没出来，回退到自定义列表
-    await sleepMs(700);
-    if (!findOpenNativeInboxShell(tab === "msg" ? "msg" : "noti")) {
-      await loadInboxTabFallback(tab);
+    const shell = await ensureNativeShellOpen(wantKind, gen);
+    if (gen !== inboxState.activateGen) return;
+
+    if (wantKind === "noti") {
+      if (shell) {
+        clickNativeNotiSubTab(tab);
+        await sleepMs(48);
+        if (gen !== inboxState.activateGen) return;
+      }
+      const parked = parkNativePanelToInbox("noti");
+      if (parked) inboxState.nativeKind = "noti";
+      // 已读走后台，不挡停靠后的体感
+      markCategoryReadAndRefresh(tab).catch(() => {});
+    } else {
+      const parked = parkNativePanelToInbox("msg");
+      if (parked) inboxState.nativeKind = "msg";
+      clearLocalCategoryCount("msg");
+      setTimeout(() => fetchInboxCounts().catch(() => {}), 600);
+    }
+
+    scheduleInboxParkRetries(wantKind);
+
+    // 短等待兜底：浮层仍未出现才走自定义列表（不再固定睡 700ms）
+    if (!findOpenNativeInboxShell(wantKind)) {
+      await waitForNativeShell(wantKind, 280, 40);
+      if (gen !== inboxState.activateGen) return;
+      if (parkNativePanelToInbox(wantKind)) {
+        inboxState.nativeKind = wantKind;
+      } else if (gen === inboxState.activateGen) {
+        inboxState.nativeKind = null;
+        await loadInboxTabFallback(tab);
+      }
     }
   }
 
@@ -5446,8 +5544,9 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     if (!inboxState._parkTimer) {
       inboxState._parkTimer = setInterval(() => {
         if (!inboxState.open) return;
-        parkNativePanelToInbox(inboxState.tab === "msg" ? "msg" : "noti");
-      }, 700);
+        const kind = inboxState.tab === "msg" ? "msg" : "noti";
+        if (parkNativePanelToInbox(kind)) inboxState.nativeKind = kind;
+      }, 500);
     }
     loadInboxTab(inboxState.tab, true);
   }
@@ -5455,10 +5554,12 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
   function closeInboxPanel() {
     const pad = document.getElementById("zh-dg-navpad");
     const box = document.getElementById("zh-dg-inbox");
+    inboxState.activateGen += 1;
     // 关闭对应原站浮层
     if (findOpenNativeInboxShell("noti")) clickNativeHeader("noti");
     if (findOpenNativeInboxShell("msg")) clickNativeHeader("msg");
     clearInboxParkedStyles();
+    inboxState.nativeKind = null;
     if (inboxState._parkTimer) {
       clearInterval(inboxState._parkTimer);
       inboxState._parkTimer = null;
