@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.18
+// @version      3.6.19
 // @description  去顶栏九宫格工具栏；文章页暗色全宽；评论藏图只留小按钮；悬停预览可滚轮缩放；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
@@ -1307,8 +1307,19 @@ body.zh-dg-hide-imgs .zh-dg-skel-media{
 .zh-dg-inbox-tabs button .zh-dg-inbox-badge.is-on{display:inline-block}
 .zh-dg-inbox-list{
   max-height:min(58vh,520px);overflow:auto;border:1px solid var(--dg-line);border-radius:10px;
-  background:#1a1a1a;padding:4px
+  background:#1a1a1a;padding:4px;position:relative;min-height:240px
 }
+.zh-dg-inbox-list.is-native-dock{overflow:hidden;padding:0;background:transparent;border-color:transparent}
+/* 原站消息/私信浮层停靠到侧栏消息列表位置 */
+body.zh-dg-v2.zh-dg-inbox-dock .zh-dg-inbox-parked,
+body.zh-dg-v2.zh-dg-inbox-dock .Popover-content.zh-dg-inbox-parked,
+body.zh-dg-v2.zh-dg-inbox-dock [class*="Popover-content"].zh-dg-inbox-parked{
+  position:fixed!important;z-index:10060!important;max-width:none!important;max-height:none!important;
+  margin:0!important;transform:none!important;box-shadow:0 12px 28px rgba(0,0,0,.5)!important;
+  border-radius:10px!important;overflow:auto!important
+}
+body.zh-dg-v2.zh-dg-inbox-dock .zh-dg-inbox-parked .Popover-arrow,
+body.zh-dg-v2.zh-dg-inbox-dock .Popover-content.zh-dg-inbox-parked + .Popover-arrow{display:none!important}
 .zh-dg-inbox-item{
   display:block;padding:8px 8px;border-radius:8px;color:#e6e6e6!important;text-decoration:none!important;
   border-bottom:1px solid rgba(255,255,255,.06)
@@ -4854,13 +4865,197 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     throw lastErr || new Error("全部接口失败");
   }
 
-  async function loadInboxTab(tab, force) {
+  function sleepMs(ms) {
+    return new Promise((r) => setTimeout(r, ms));
+  }
+
+  function clearInboxParkedStyles() {
+    document.querySelectorAll(".zh-dg-inbox-parked").forEach((el) => {
+      el.classList.remove("zh-dg-inbox-parked");
+      ["position", "left", "top", "width", "height", "z-index", "max-width", "max-height", "margin", "transform"].forEach(
+        (k) => {
+          try {
+            el.style.removeProperty(k);
+          } catch (_) {}
+        }
+      );
+    });
+    document.getElementById("zh-dg-inbox-list")?.classList.remove("is-native-dock");
+    document.body.classList.remove("zh-dg-inbox-dock");
+  }
+
+  function findOpenNativeInboxShell(kind) {
+    const nodes = [
+      ...document.querySelectorAll(
+        ".Popover-content, [class*='Popover-content'], .PushNotifications, [class*='PushNotifications'], [class*='Messages-content'], [class*='Messages'], [class*='NotificationList']"
+      ),
+    ];
+    let best = null;
+    let bestArea = 0;
+    for (const el of nodes) {
+      if (el.closest?.("#zh-dg-side, #zh-dg-layout, #zh-dg-scraper")) continue;
+      const st = getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 180 || r.height < 80) continue;
+      const text = (el.textContent || "").replace(/\s+/g, " ");
+      const cls = String(el.className || "");
+      const isMsg =
+        /Messages|Inbox|私信/.test(cls) || (/私信|发消息/.test(text) && r.height > 120);
+      const isNoti =
+        /PushNotification|NotificationList|Notification/.test(cls) ||
+        /赞同|喜欢|评论|回复|通知/.test(text);
+      if (kind === "msg" && !isMsg && !/messages|inbox/i.test(cls)) continue;
+      if (kind === "noti" && !isNoti) continue;
+      if (kind === "any" && !isMsg && !isNoti) continue;
+      const area = r.width * r.height;
+      if (area > bestArea) {
+        best = el;
+        bestArea = area;
+      }
+    }
+    if (!best) return null;
+    return best.closest?.(".Popover-content, [class*='Popover-content']") || best;
+  }
+
+  function parkNativePanelToInbox(kind) {
+    const host = document.getElementById("zh-dg-inbox-list");
+    if (!host) return false;
+    const shell = findOpenNativeInboxShell(kind || "any");
+    if (!shell) return false;
+    document.body.classList.add("zh-dg-inbox-dock");
+    host.classList.add("is-native-dock");
+    host.innerHTML = "";
+    const rect = host.getBoundingClientRect();
+    shell.classList.add("zh-dg-inbox-parked");
+    shell.style.setProperty("position", "fixed", "important");
+    shell.style.setProperty("left", `${Math.round(rect.left)}px`, "important");
+    shell.style.setProperty("top", `${Math.round(rect.top)}px`, "important");
+    shell.style.setProperty("width", `${Math.round(rect.width)}px`, "important");
+    shell.style.setProperty("height", `${Math.round(Math.max(rect.height, 260))}px`, "important");
+    shell.style.setProperty("z-index", "10060", "important");
+    shell.style.setProperty("max-width", "none", "important");
+    shell.style.setProperty("max-height", "none", "important");
+    shell.style.setProperty("margin", "0", "important");
+    shell.style.setProperty("transform", "none", "important");
+    return true;
+  }
+
+  function findNativeNotiTab(tab) {
+    const roots = [
+      ...document.querySelectorAll(
+        ".PushNotifications, [class*='PushNotifications'], .Popover-content, [class*='Popover-content'], [class*='NotificationList']"
+      ),
+    ];
+    const re =
+      tab === "like"
+        ? /赞同|喜欢|感谢|点赞|收藏/
+        : tab === "reply"
+          ? /评论|回复|提及|转发|@/
+          : null;
+    if (!re) return null;
+    for (const root of roots) {
+      if (root.closest?.("#zh-dg-side")) continue;
+      const cands = [...root.querySelectorAll("button, a, [role='tab'], div, span")];
+      const hit = cands.find((el) => {
+        if (el.closest?.("#zh-dg-side")) return false;
+        const t = (el.textContent || "").replace(/\s+/g, " ").trim();
+        if (!t || t.length > 18) return false;
+        if (!re.test(t)) return false;
+        // 避免点到列表正文
+        const r = el.getBoundingClientRect();
+        return r.width > 24 && r.width < 220 && r.height > 16 && r.height < 64;
+      });
+      if (hit) return hit.closest("button, a, [role='tab']") || hit;
+    }
+    return null;
+  }
+
+  async function markCategoryReadViaApi(tab) {
+    if (tab === "msg") return;
+    const xsrf = getXsrf();
+    const headers = {
+      Accept: "application/json, text/plain, */*",
+      "Content-Type": "application/json",
+      "X-Requested-With": "fetch",
+    };
+    if (xsrf) {
+      headers["X-Xsrftoken"] = xsrf;
+      headers["x-xsrftoken"] = xsrf;
+    }
+    const entry = tab === "like" ? "like" : "comment";
+    const typeKey = tab === "like" ? "vote_thank" : "default";
+    const attempts = [
+      { url: "https://www.zhihu.com/api/v4/notifications/v2/mark_read", body: { type: typeKey } },
+      { url: `https://www.zhihu.com/api/v4/${typeKey}_notifications/mark_as_read`, body: {} },
+      { url: "https://api.zhihu.com/notifications/v3/message/v3", body: { entry, action: "read_all" } },
+      {
+        url: `https://www.zhihu.com/api/v4/notifications/v2/timeline/${entry}/mark_read`,
+        body: {},
+      },
+    ];
+    for (const a of attempts) {
+      try {
+        await apiFetch(a.url, { method: "POST", headers, body: JSON.stringify(a.body || {}) });
+        return true;
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  async function activateNativeInboxTab(tab) {
+    clearInboxParkedStyles();
+    document.body.classList.add("zh-dg-inbox-dock");
+    const list = document.getElementById("zh-dg-inbox-list");
+    if (list) list.innerHTML = `<div class="zh-dg-inbox-empty">正在打开原站消息…</div>`;
+
+    if (tab === "msg") {
+      // 先关掉通知浮层，再开私信
+      if (findOpenNativeInboxShell("noti")) clickNativeHeader("noti");
+      await sleepMs(120);
+      clickNativeHeader("msg");
+      for (let i = 0; i < 12; i++) {
+        await sleepMs(120);
+        if (parkNativePanelToInbox("msg")) break;
+      }
+    } else {
+      if (findOpenNativeInboxShell("msg")) clickNativeHeader("msg");
+      await sleepMs(120);
+      if (!findOpenNativeInboxShell("noti")) clickNativeHeader("noti");
+      for (let i = 0; i < 14; i++) {
+        await sleepMs(120);
+        if (findOpenNativeInboxShell("noti")) break;
+      }
+      const nativeTab = findNativeNotiTab(tab);
+      if (nativeTab) {
+        try {
+          nativeTab.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+        } catch (_) {
+          nativeTab.click();
+        }
+        await sleepMs(220);
+      }
+      parkNativePanelToInbox("noti");
+      // 确保已读：原站点标签 + API 兜底
+      markCategoryReadViaApi(tab).catch(() => {});
+    }
+
+    setTimeout(() => parkNativePanelToInbox(tab === "msg" ? "msg" : "noti"), 400);
+    setTimeout(() => parkNativePanelToInbox(tab === "msg" ? "msg" : "noti"), 900);
+    setTimeout(() => fetchInboxCounts().catch(() => {}), 700);
+    setTimeout(() => fetchInboxCounts().catch(() => {}), 1800);
+
+    // 若原站浮层没出来，回退到自定义列表
+    await sleepMs(700);
+    if (!findOpenNativeInboxShell(tab === "msg" ? "msg" : "noti")) {
+      await loadInboxTabFallback(tab);
+    }
+  }
+
+  async function loadInboxTabFallback(tab) {
     const list = document.getElementById("zh-dg-inbox-list");
     if (!list) return;
-    if (!force && inboxState.cache[tab]) {
-      renderInboxList(tab, inboxState.cache[tab]);
-      return;
-    }
+    list.classList.remove("is-native-dock");
     list.innerHTML = `<div class="zh-dg-inbox-empty">加载中…</div>`;
     inboxState.loading = true;
     try {
@@ -4887,8 +5082,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       }
       const { json } = await apiFetchFirst(urls);
       let items = normalizeInboxItems(tab, json);
-      // like tab若打到 recent，尽量筛赞同类
-      if (tab === "like" && items.length && /notifications\/v2\/recent/.test(String(urls[0]))) {
+      if (tab === "like" && items.length) {
         const filtered = items.filter((it) => /赞同|喜欢|感谢|收藏|认可/.test(it.title + it.sub));
         if (filtered.length) items = filtered;
       }
@@ -4898,14 +5092,23 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
       }
       inboxState.cache[tab] = items;
       renderInboxList(tab, items);
+      markCategoryReadViaApi(tab).catch(() => {});
+      setTimeout(() => fetchInboxCounts().catch(() => {}), 1000);
     } catch (e) {
-      const more =
-        tab === "msg"
-          ? "https://www.zhihu.com/messages"
-          : tab === "like"
-            ? "https://www.zhihu.com/notifications"
-            : "https://www.zhihu.com/notifications";
+      const more = tab === "msg" ? "https://www.zhihu.com/messages" : "https://www.zhihu.com/notifications";
       list.innerHTML = `<div class="zh-dg-inbox-err">加载失败：${esc(String(e && e.message || e))}<br/><a href="${more}" target="_blank" rel="noopener">打开原站页面</a></div>`;
+    } finally {
+      inboxState.loading = false;
+    }
+  }
+
+  async function loadInboxTab(tab, force) {
+    const list = document.getElementById("zh-dg-inbox-list");
+    if (!list) return;
+    inboxState.tab = tab;
+    inboxState.loading = true;
+    try {
+      await activateNativeInboxTab(tab);
     } finally {
       inboxState.loading = false;
     }
@@ -4914,6 +5117,7 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
   function renderInboxList(tab, items) {
     const list = document.getElementById("zh-dg-inbox-list");
     if (!list) return;
+    list.classList.remove("is-native-dock");
     if (!items || !items.length) {
       const more =
         tab === "msg" ? "https://www.zhihu.com/messages" : "https://www.zhihu.com/notifications";
@@ -4945,15 +5149,30 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     });
     document.getElementById("zh-dg-searchpop")?.classList.remove("is-open");
     fetchInboxCounts().catch(() => {});
+    if (!inboxState._parkTimer) {
+      inboxState._parkTimer = setInterval(() => {
+        if (!inboxState.open) return;
+        parkNativePanelToInbox(inboxState.tab === "msg" ? "msg" : "noti");
+      }, 700);
+    }
     loadInboxTab(inboxState.tab, true);
   }
 
   function closeInboxPanel() {
     const pad = document.getElementById("zh-dg-navpad");
     const box = document.getElementById("zh-dg-inbox");
+    // 关闭对应原站浮层
+    if (findOpenNativeInboxShell("noti")) clickNativeHeader("noti");
+    if (findOpenNativeInboxShell("msg")) clickNativeHeader("msg");
+    clearInboxParkedStyles();
+    if (inboxState._parkTimer) {
+      clearInterval(inboxState._parkTimer);
+      inboxState._parkTimer = null;
+    }
     if (pad) pad.classList.remove("is-inbox");
     if (box) box.hidden = true;
     inboxState.open = false;
+    setTimeout(() => fetchInboxCounts().catch(() => {}), 600);
   }
 
   function clickNativeHeader(kind) {
