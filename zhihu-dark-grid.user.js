@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.23
+// @version      3.6.24
 // @description  去顶栏九宫格工具栏；文章页暗色全宽；评论藏图只留小按钮；悬停预览可滚轮缩放；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
@@ -1595,7 +1595,8 @@ html.zh-dg-art .Comments-container .CommentContent + div{
 }
 html.zh-dg-art .zh-dg-comment-block{margin:0 0 6px!important;padding:0 12px!important}
 /* 源按钮视觉隐藏但仍可程序点击（display:none 会导致二次收起失效） */
-html.zh-dg-art .zh-dg-reply-expand-src{
+html.zh-dg-art .zh-dg-reply-expand-src,
+body.zh-dg-v2 .zh-dg-reply-expand-src{
   position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;
   overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important;
   opacity:0!important;pointer-events:none!important
@@ -3117,53 +3118,117 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
 
   function replyExpandMatch(text) {
     // 原站按钮文案常夹零宽字符；不要用 $ 锚定，避免尾部图标/空白导致匹配失败
-    return cleanUiText(text).match(/^(?:展开其他|查看全部)\s*(\d+)\s*条回复/);
+    return cleanUiText(text).match(/^(?:展开其他|查看全部|展开)\s*(\d+)\s*条回复/);
+  }
+
+  function replyCollapseMatch(text) {
+    const t = cleanUiText(text);
+    return /^(收起|收起回复|收起其他回复)$/.test(t) || /^收起/.test(t);
+  }
+
+  function replyToggleLabelMatch(text) {
+    return !!(replyExpandMatch(text) || replyCollapseMatch(text) || /展开其他|查看全部/.test(cleanUiText(text)));
   }
 
   function paintReplyChip(chip, count, open) {
     if (!chip) return;
     if (count) chip.dataset.count = String(count);
     const n = chip.dataset.count || count || "";
-    chip.classList.toggle("is-open", !!open);
-    chip.setAttribute("aria-expanded", open ? "true" : "false");
-    chip.setAttribute("title", open ? "收起回复" : "展开回复");
+    const wantOpen = !!open;
+    const same =
+      chip.classList.contains("is-open") === wantOpen &&
+      chip.getAttribute("aria-expanded") === (wantOpen ? "true" : "false") &&
+      chip.querySelector(".zh-dg-reply-num")?.textContent === String(n) &&
+      !!chip.querySelector(".zh-dg-tri");
+    if (same) return;
+    chip.classList.toggle("is-open", wantOpen);
+    chip.setAttribute("aria-expanded", wantOpen ? "true" : "false");
+    chip.setAttribute("title", wantOpen ? "收起回复" : "展开回复");
     chip.innerHTML = `<span class="zh-dg-reply-num">${esc(String(n))}</span>${REPLY_TRI_SVG}`;
+  }
+
+  function commentBlockOf(el) {
+    return (
+      el?.closest?.(".zh-dg-comment-block") ||
+      el?.closest?.("[class*='CommentItem'], [class*='NestComment']") ||
+      el?.parentElement ||
+      null
+    );
+  }
+
+  function isNestedUnderCommentBlock(btn, block) {
+    if (!btn || !block) return false;
+    // 按钮若落在「块内更深的 CommentItem / NestComment」里，则属于子评，不能当成当前块的展开源
+    const nestedHost = btn.closest?.("[class*='CommentItem'], [class*='NestComment'], [class*='ChildComment']");
+    return !!(nestedHost && nestedHost !== block && block.contains(nestedHost));
+  }
+
+  function replyToggleCandidates(block, chip) {
+    if (!block) return [];
+    return [...block.querySelectorAll("button")].filter((b) => {
+      if (b === chip || b.classList.contains("zh-dg-reply-chip")) return false;
+      if (isNestedUnderCommentBlock(b, block)) return false;
+      return true;
+    });
   }
 
   function findReplyToggleBtn(chip, preferCollapse) {
     // 勿用 [class*='Comment']：会误匹配到整个 Comments-container，点到别人的展开按钮
-    const block =
-      chip.closest?.(".zh-dg-comment-block") ||
-      chip.closest?.("[class*='CommentItem'], [class*='NestComment']") ||
-      chip.parentElement;
-    const scope = block || document;
-    const buttons = [...scope.querySelectorAll("button")].filter((b) => b !== chip && !b.classList.contains("zh-dg-reply-chip"));
+    const block = commentBlockOf(chip);
+    const buttons = replyToggleCandidates(block, chip);
     const linked = chip._zhDgSrcBtn && document.contains(chip._zhDgSrcBtn) ? chip._zhDgSrcBtn : null;
+    const linkedOk = linked && !isNestedUnderCommentBlock(linked, block) && replyToggleLabelMatch(linked.textContent);
+
     if (preferCollapse) {
-      const collapse = buttons.find((b) => {
-        const t = cleanUiText(b.textContent);
-        return /^(收起|收起回复|收起其他回复)$/.test(t) || /^收起/.test(t);
-      });
+      const collapse = buttons.find((b) => replyCollapseMatch(b.textContent));
       if (collapse) return collapse;
-      if (linked && /^收起/.test(cleanUiText(linked.textContent))) return linked;
+      if (linkedOk && replyCollapseMatch(linked.textContent)) return linked;
     }
-    if (linked && (replyExpandMatch(linked.textContent) || /收起|展开其他|查看全部/.test(cleanUiText(linked.textContent)))) {
-      return linked;
-    }
+
+    if (linkedOk) return linked;
+
     const expand = buttons.find((b) => !!replyExpandMatch(b.textContent));
     if (expand) return expand;
-    return buttons.find((b) => /收起|展开其他|查看全部/.test(cleanUiText(b.textContent))) || linked || null;
+    const loose = buttons.find((b) => replyToggleLabelMatch(b.textContent));
+    if (loose) return loose;
+    // 源按钮被 React 重建后可能暂时不在 block 直系候选里：回退到同块内带标记的隐藏源
+    const marked = buttons.find((b) => b.classList.contains("zh-dg-reply-expand-src") || b.dataset.zhDgReplyCompact === "1");
+    return marked || null;
   }
 
   function clickNativeReplyToggle(target) {
-    if (!target) return false;
+    if (!target || !document.contains(target)) return false;
     try {
-      // 源按钮被 clip 隐藏时，优先用原生 click()，React 更吃这一套
+      // 源按钮被 clip 隐藏时，临时恢复可点样式再原生 click()；React 更吃这一套
+      const prevPointer = target.style.getPropertyValue("pointer-events");
+      const prevPriority = target.style.getPropertyPriority("pointer-events");
+      target.classList.remove("zh-dg-reply-expand-src");
       target.style.setProperty("pointer-events", "auto", "important");
-      target.click();
+      target.style.setProperty("opacity", "0.01", "important");
+      target.style.setProperty("position", "fixed", "important");
+      target.style.setProperty("left", "0", "important");
+      target.style.setProperty("top", "0", "important");
+      target.style.setProperty("width", "2px", "important");
+      target.style.setProperty("height", "2px", "important");
+      target.style.setProperty("clip", "auto", "important");
+      target.style.setProperty("overflow", "visible", "important");
+      target.style.setProperty("z-index", "2147483646", "important");
+      try {
+        target.click();
+      } finally {
+        target.classList.add("zh-dg-reply-expand-src");
+        ["opacity", "position", "left", "top", "width", "height", "clip", "overflow", "z-index"].forEach((p) => {
+          try {
+            target.style.removeProperty(p);
+          } catch (_) {}
+        });
+        if (prevPointer) target.style.setProperty("pointer-events", prevPointer, prevPriority || "");
+        else target.style.removeProperty("pointer-events");
+      }
       return true;
     } catch (_) {
       try {
+        target.classList.add("zh-dg-reply-expand-src");
         target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
         return true;
       } catch (_) {
@@ -3175,133 +3240,196 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
   function isReplyExpanded(srcBtn, chip) {
     if (srcBtn && document.contains(srcBtn)) {
       const t = cleanUiText(srcBtn.textContent);
-      if (/^收起/.test(t) || t === "收起回复" || t === "收起其他回复") return true;
+      if (replyCollapseMatch(t)) return true;
       if (replyExpandMatch(t)) return false;
     }
-    const block =
-      chip?.closest?.(".zh-dg-comment-block") ||
-      chip?.closest?.("[class*='CommentItem'], [class*='NestComment']") ||
-      srcBtn?.parentElement;
+    const block = commentBlockOf(chip) || srcBtn?.parentElement;
     if (!block) return !!chip?.classList.contains("is-open");
-    const hasCollapse = [...block.querySelectorAll("button")].some((b) => {
-      if (b === chip || b.classList.contains("zh-dg-reply-chip")) return false;
-      return /^收起/.test(cleanUiText(b.textContent));
-    });
+    const hasCollapse = replyToggleCandidates(block, chip).some((b) => replyCollapseMatch(b.textContent));
     if (hasCollapse) return true;
     // 展开后常见：源按钮仍写「展开…」但后面已挂上嵌套回复节点
     const after = srcBtn?.nextElementSibling;
     if (after && /Nest|nest|Child|child|Reply/.test(after.className || "") && after.childElementCount > 0) {
       return true;
     }
-    const nestInBlock = block.querySelector?.("[class*='NestComment'], [class*='ChildComment'], .NestComment");
-    if (nestInBlock && nestInBlock.childElementCount > 0) return true;
+    // 只认当前块的直接子级巢评容器，避免误把别的评论的巢评当成已展开
+    const directNest = [...(block.children || [])].find((el) =>
+      /Nest|nest|ChildComment|child-comment|ReplyList|reply-list/i.test(el.className || "")
+    );
+    if (directNest && directNest.childElementCount > 0) return true;
     return false;
+  }
+
+  function findReplyMeta(main) {
+    if (!main) return null;
+    return (
+      [...main.querySelectorAll("div")].find((d) => {
+        const t = cleanUiText(d.textContent);
+        return (
+          d.querySelector("button") &&
+          (/\d{4}-\d{2}-\d{2}/.test(t) || /^\d{1,2}-\d{1,2}/.test(t) || /热评|回复/.test(t)) &&
+          t.length < 80
+        );
+      }) || main.querySelector(".CommentContent + div")
+    );
+  }
+
+  function findReplyDateHost(meta) {
+    return (
+      [...meta.children].find((c) => {
+        const t = cleanUiText(c.textContent);
+        const hasDate = /\d{4}-\d{2}-\d{2}/.test(t) || /^\d{1,2}-\d{1,2}/.test(t);
+        const isAction = /回复/.test(t) && !!c.querySelector("button");
+        return hasDate && !isAction;
+      }) ||
+      meta.querySelector("span")?.parentElement ||
+      meta.firstElementChild ||
+      meta
+    );
+  }
+
+  function linkReplyChip(chip, btn) {
+    if (!chip || !btn) return;
+    chip._zhDgSrcBtn = btn;
+    btn._zhDgChip = chip;
+    btn.dataset.zhDgReplyCompact = "1";
+    btn.classList.add("zh-dg-reply-expand-src");
+  }
+
+  function clearReplyCompactMark(btn) {
+    if (!btn) return;
+    try {
+      delete btn.dataset.zhDgReplyCompact;
+    } catch (_) {
+      btn.dataset.zhDgReplyCompact = "";
+    }
+    btn.classList.remove("zh-dg-reply-expand-src");
+    try {
+      delete btn._zhDgChip;
+    } catch (_) {
+      btn._zhDgChip = null;
+    }
+  }
+
+  function syncReplyChipAfterToggle(chip) {
+    const src = findReplyToggleBtn(chip, chip.classList.contains("is-open")) || chip._zhDgSrcBtn;
+    if (src && document.contains(src)) linkReplyChip(chip, src);
+    paintReplyChip(chip, chip.dataset.count, isReplyExpanded(src, chip));
+  }
+
+  function onReplyChipClick(ev) {
+    const chip = ev.target?.closest?.(".zh-dg-reply-chip");
+    if (!chip || !document.contains(chip)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const block = commentBlockOf(chip);
+    let open = chip.classList.contains("is-open");
+    let target = findReplyToggleBtn(chip, open);
+    if (!target && block) {
+      // SPA 刚换了按钮节点：先就地重扫再找一次，避免必须切页才能恢复
+      compactReplyExpanders(block);
+      open = chip.classList.contains("is-open");
+      target = findReplyToggleBtn(chip, open);
+    }
+    if (!target) return;
+    if (replyToggleLabelMatch(target.textContent) || target.classList.contains("zh-dg-reply-expand-src")) {
+      linkReplyChip(chip, target);
+    }
+    if (!clickNativeReplyToggle(target)) return;
+    // 乐观翻转；原站异步切换后再按真实状态校正
+    paintReplyChip(chip, chip.dataset.count, !open);
+    const sync = () => syncReplyChipAfterToggle(chip);
+    setTimeout(sync, 80);
+    setTimeout(sync, 280);
+    setTimeout(sync, 700);
+    setTimeout(sync, 1400);
+  }
+
+  if (!window.__zhDgReplyChipClickBound) {
+    window.__zhDgReplyChipClickBound = true;
+    document.addEventListener("click", onReplyChipClick, true);
+  }
+
+  function compactOneReplyBtn(btn) {
+    if (!btn || btn.classList.contains("zh-dg-reply-chip")) return;
+    const mLive = replyExpandMatch(btn.textContent);
+    const isCollapse = replyCollapseMatch(btn.textContent);
+    const marked = btn.dataset.zhDgReplyCompact === "1";
+
+    if (marked) {
+      const chip = btn._zhDgChip;
+      const chipAlive = !!(chip && document.contains(chip));
+      // 芯片被 React 摘掉、或 expandos 丢失时，不能 early-return，否则源按钮一直隐藏且无从点击
+      if (chipAlive && chip._zhDgSrcBtn === btn) {
+        if (mLive) chip.dataset.count = mLive[1];
+        else if (!isCollapse && !replyToggleLabelMatch(btn.textContent)) {
+          clearReplyCompactMark(btn);
+          return;
+        }
+        paintReplyChip(chip, chip.dataset.count, isReplyExpanded(btn, chip));
+        return;
+      }
+      clearReplyCompactMark(btn);
+    }
+
+    if (!mLive && !isCollapse) return;
+    // 「收起」态也要能重建芯片：没有计数时沿用旧 chip / 源按钮上的 count
+    const main = btn.previousElementSibling;
+    if (!main) return;
+    const meta = findReplyMeta(main);
+    if (!meta) return;
+
+    const block = btn.parentElement;
+    if (block) {
+      block.classList.add("zh-dg-comment-block");
+      try {
+        if (getComputedStyle(block).position === "static") {
+          block.style.setProperty("position", "relative");
+        }
+      } catch (_) {}
+    }
+    const dateHost = findReplyDateHost(meta);
+    dateHost.classList.add("zh-dg-comment-datehost");
+    let chip =
+      dateHost.querySelector(":scope > .zh-dg-reply-chip") ||
+      dateHost.querySelector(".zh-dg-reply-chip") ||
+      meta.querySelector(".zh-dg-reply-chip") ||
+      (btn._zhDgChip && document.contains(btn._zhDgChip) ? btn._zhDgChip : null);
+    if (chip && chip._zhDgSrcBtn && chip._zhDgSrcBtn !== btn && document.contains(chip._zhDgSrcBtn)) {
+      const otherBlock = commentBlockOf(chip._zhDgSrcBtn);
+      if (otherBlock && otherBlock !== block) chip = null;
+    }
+    const count = (mLive && mLive[1]) || chip?.dataset?.count || btn.dataset.zhDgReplyCount || "";
+    if (!count && !isCollapse) return;
+    if (!chip) {
+      chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "zh-dg-reply-chip";
+      if (count) chip.dataset.count = count;
+      dateHost.appendChild(chip);
+    } else if (chip.parentElement !== dateHost) {
+      dateHost.appendChild(chip);
+    }
+    if (count) {
+      chip.dataset.count = count;
+      btn.dataset.zhDgReplyCount = count;
+    }
+    linkReplyChip(chip, btn);
+    paintReplyChip(chip, chip.dataset.count || count, isReplyExpanded(btn, chip));
   }
 
   function compactReplyExpanders(root) {
     const scope = root && root.querySelectorAll ? root : document;
-    scope.querySelectorAll("button").forEach((btn) => {
-      if (btn.classList.contains("zh-dg-reply-chip")) return;
-      if (btn.dataset.zhDgReplyCompact === "1") {
-        const chip = btn._zhDgChip;
-        if (chip) {
-          const m = replyExpandMatch(btn.textContent);
-          if (m) chip.dataset.count = m[1];
-          paintReplyChip(chip, chip.dataset.count, isReplyExpanded(btn, chip));
-        }
-        return;
-      }
-      const m = replyExpandMatch(btn.textContent);
-      if (!m) return;
-      const main = btn.previousElementSibling;
-      if (!main) return;
-      const meta =
-        [...main.querySelectorAll("div")].find((d) => {
-          const t = (d.textContent || "").trim();
-          return (
-            d.querySelector("button") &&
-            (/\d{4}-\d{2}-\d{2}/.test(t) || /^\d{1,2}-\d{1,2}/.test(t) || /热评|回复/.test(t)) &&
-            t.length < 80
-          );
-        }) || main.querySelector(".CommentContent + div");
-      if (!meta) return;
-      btn.dataset.zhDgReplyCompact = "1";
-      btn.classList.add("zh-dg-reply-expand-src");
-      const block = btn.parentElement;
-      if (block) {
-        block.classList.add("zh-dg-comment-block");
-        if (getComputedStyle(block).position === "static") {
-          block.style.setProperty("position", "relative");
-        }
-      }
-      // 芯片挂到日期/地区那一侧，紧跟原文；不要改整行 flex，也不要 margin-left:auto 顶到最右侧
-      const dateHost =
-        [...meta.children].find((c) => {
-          const t = (c.textContent || "").trim();
-          const hasDate = /\d{4}-\d{2}-\d{2}/.test(t) || /^\d{1,2}-\d{1,2}/.test(t);
-          const isAction = /回复/.test(t) && !!c.querySelector("button");
-          return hasDate && !isAction;
-        }) ||
-        meta.querySelector("span")?.parentElement ||
-        meta.firstElementChild ||
-        meta;
-      dateHost.classList.add("zh-dg-comment-datehost");
-      let chip = dateHost.querySelector(".zh-dg-reply-chip") || meta.querySelector(".zh-dg-reply-chip");
-      if (!chip) {
-        chip = document.createElement("button");
-        chip.type = "button";
-        chip.className = "zh-dg-reply-chip";
-        chip.dataset.count = m[1];
-        chip.addEventListener(
-          "click",
-          (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            const open = chip.classList.contains("is-open");
-            const target = findReplyToggleBtn(chip, open);
-            if (!target) return;
-            // 保持源按钮引用最新
-            if (replyExpandMatch(target.textContent) || /收起|展开其他|查看全部/.test(cleanUiText(target.textContent))) {
-              chip._zhDgSrcBtn = target;
-              target._zhDgChip = chip;
-            }
-            clickNativeReplyToggle(target);
-            // 乐观翻转；原站异步切换后再按真实状态校正
-            paintReplyChip(chip, chip.dataset.count, !open);
-            const sync = () => {
-              const src = findReplyToggleBtn(chip, chip.classList.contains("is-open")) || chip._zhDgSrcBtn;
-              if (src) {
-                chip._zhDgSrcBtn = src;
-                src._zhDgChip = chip;
-                src.dataset.zhDgReplyCompact = "1";
-                src.classList.add("zh-dg-reply-expand-src");
-              }
-              paintReplyChip(chip, chip.dataset.count, isReplyExpanded(src, chip));
-            };
-            setTimeout(sync, 80);
-            setTimeout(sync, 280);
-            setTimeout(sync, 700);
-            setTimeout(sync, 1400);
-          },
-          true
-        );
-        dateHost.appendChild(chip);
-      }
-      chip.dataset.count = m[1];
-      chip._zhDgSrcBtn = btn;
-      btn._zhDgChip = chip;
-      paintReplyChip(chip, m[1], isReplyExpanded(btn, chip));
-    });
+    scope.querySelectorAll("button").forEach((btn) => compactOneReplyBtn(btn));
 
-    // 收起后原「展开」按钮可能被重建：把悬空芯片重新挂上源按钮
+    // 收起后原「展开」按钮可能被重建：把悬空芯片重新挂上源按钮（不再无条件整页刷 innerHTML）
     scope.querySelectorAll(".zh-dg-reply-chip").forEach((chip) => {
-      const src = findReplyToggleBtn(chip, chip.classList.contains("is-open"));
-      if (src) {
-        chip._zhDgSrcBtn = src;
-        src._zhDgChip = chip;
-        src.dataset.zhDgReplyCompact = "1";
-        src.classList.add("zh-dg-reply-expand-src");
+      if (!document.contains(chip)) return;
+      let src = chip._zhDgSrcBtn && document.contains(chip._zhDgSrcBtn) ? chip._zhDgSrcBtn : null;
+      if (!src || !replyToggleLabelMatch(src.textContent)) {
+        src = findReplyToggleBtn(chip, chip.classList.contains("is-open"));
       }
+      if (src) linkReplyChip(chip, src);
       paintReplyChip(chip, chip.dataset.count, isReplyExpanded(src, chip));
     });
   }
