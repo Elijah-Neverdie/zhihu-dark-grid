@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎暗色网格首页
 // @namespace    https://github.com/Elijah-Neverdie/zhihu-dark-grid
-// @version      3.6.24
+// @version      3.6.25
 // @description  去顶栏九宫格工具栏；文章页暗色全宽；评论藏图只留小按钮；悬停预览可滚轮缩放；藏图记忆；启动无闪
 // @author       Elijah-Neverdie
 // @homepageURL  https://github.com/Elijah-Neverdie/zhihu-dark-grid
@@ -3123,11 +3123,78 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
 
   function replyCollapseMatch(text) {
     const t = cleanUiText(text);
-    return /^(收起|收起回复|收起其他回复)$/.test(t) || /^收起/.test(t);
+    // 勿把「收起评论 / 收起全文」当成巢评收起
+    if (!t || /收起评论|收起全文|收起消息|收起通知/.test(t)) return false;
+    return (
+      /^(收起|收起回复|收起其他回复)$/.test(t) ||
+      /^收起(其他)?(\s*\d+\s*条)?回复/.test(t) ||
+      /^收起其他/.test(t)
+    );
   }
 
   function replyToggleLabelMatch(text) {
     return !!(replyExpandMatch(text) || replyCollapseMatch(text) || /展开其他|查看全部/.test(cleanUiText(text)));
+  }
+
+  function isVisibleReplySurface(el) {
+    if (!el || el.nodeType !== 1 || !document.contains(el)) return false;
+    try {
+      const st = getComputedStyle(el);
+      if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) === 0) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 40 && r.height > 40;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function findOpenReplyDrilldownPanel() {
+    // 原站「评论回复」钻取浮层：标题叶子节点常为纯文案「评论回复」
+    const nodes = document.querySelectorAll("button, a, span, div, h1, h2, h3, header");
+    for (const el of nodes) {
+      const raw = el.textContent || "";
+      if (raw.length > 24) continue;
+      if (cleanUiText(raw) !== "评论回复") continue;
+      const panel =
+        el.closest(
+          '.Modal-content, [class*="Modal-content"], [role="dialog"], .Popover-content, [class*="Popover-content"], .Modal-inner, [class*="Modal-inner"]'
+        ) || el.parentElement;
+      if (panel && isVisibleReplySurface(panel)) return panel;
+    }
+    return null;
+  }
+
+  function bindReplyFloatToChip(chip) {
+    if (!chip) return null;
+    const panel = findOpenReplyDrilldownPanel();
+    if (panel) {
+      chip._zhDgFloatEl = panel;
+      chip.dataset.zhDgReplyUi = "float";
+      return panel;
+    }
+    return null;
+  }
+
+  function clearReplyFloatOnChip(chip) {
+    if (!chip) return;
+    try {
+      delete chip._zhDgFloatEl;
+    } catch (_) {
+      chip._zhDgFloatEl = null;
+    }
+    try {
+      delete chip.dataset.zhDgReplyUi;
+    } catch (_) {
+      chip.dataset.zhDgReplyUi = "";
+    }
+  }
+
+  function isChipReplyFloatOpen(chip) {
+    if (!chip?._zhDgFloatEl) return false;
+    if (isVisibleReplySurface(chip._zhDgFloatEl)) return true;
+    // 空白处收起后原站卸掉浮层：清掉引用，避免三角卡在开态
+    clearReplyFloatOnChip(chip);
+    return false;
   }
 
   function paintReplyChip(chip, count, open) {
@@ -3172,6 +3239,20 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     });
   }
 
+  function findCollapseControlInBlock(block, chip) {
+    if (!block) return null;
+    // 下方展开后「收起」常落在 NestComment 内；展开源过滤会把它挡掉，收起查找需放宽
+    const nodes = [...block.querySelectorAll("button, a, [role='button']")];
+    return (
+      nodes.find((el) => {
+        if (el === chip || el.classList?.contains("zh-dg-reply-chip")) return false;
+        const t = cleanUiText(el.textContent);
+        if (!t || t.length > 16) return false;
+        return replyCollapseMatch(t);
+      }) || null
+    );
+  }
+
   function findReplyToggleBtn(chip, preferCollapse) {
     // 勿用 [class*='Comment']：会误匹配到整个 Comments-container，点到别人的展开按钮
     const block = commentBlockOf(chip);
@@ -3182,7 +3263,11 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     if (preferCollapse) {
       const collapse = buttons.find((b) => replyCollapseMatch(b.textContent));
       if (collapse) return collapse;
-      if (linkedOk && replyCollapseMatch(linked.textContent)) return linked;
+      const collapseLoose = findCollapseControlInBlock(block, chip);
+      if (collapseLoose) return collapseLoose;
+      if (linked && document.contains(linked) && replyCollapseMatch(linked.textContent)) return linked;
+      // 已展开且源按钮仍写「展开…」时，原站常靠再点同一按钮收起
+      if (linked && document.contains(linked) && replyToggleLabelMatch(linked.textContent)) return linked;
     }
 
     if (linkedOk) return linked;
@@ -3238,25 +3323,32 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
   }
 
   function isReplyExpanded(srcBtn, chip) {
+    // 浮窗钻取开着 → 一定算展开；关掉后清标记并继续用下方巢评启发式
+    if (chip?._zhDgFloatEl || chip?.dataset?.zhDgReplyUi === "float") {
+      if (isChipReplyFloatOpen(chip)) return true;
+    }
     if (srcBtn && document.contains(srcBtn)) {
       const t = cleanUiText(srcBtn.textContent);
       if (replyCollapseMatch(t)) return true;
-      if (replyExpandMatch(t)) return false;
     }
     const block = commentBlockOf(chip) || srcBtn?.parentElement;
     if (!block) return !!chip?.classList.contains("is-open");
-    const hasCollapse = replyToggleCandidates(block, chip).some((b) => replyCollapseMatch(b.textContent));
-    if (hasCollapse) return true;
+    if (findCollapseControlInBlock(block, chip)) return true;
     // 展开后常见：源按钮仍写「展开…」但后面已挂上嵌套回复节点
     const after = srcBtn?.nextElementSibling;
     if (after && /Nest|nest|Child|child|Reply/.test(after.className || "") && after.childElementCount > 0) {
+      if (chip) chip.dataset.zhDgReplyUi = "inline";
       return true;
     }
     // 只认当前块的直接子级巢评容器，避免误把别的评论的巢评当成已展开
     const directNest = [...(block.children || [])].find((el) =>
       /Nest|nest|ChildComment|child-comment|ReplyList|reply-list/i.test(el.className || "")
     );
-    if (directNest && directNest.childElementCount > 0) return true;
+    if (directNest && directNest.childElementCount > 0) {
+      if (chip) chip.dataset.zhDgReplyUi = "inline";
+      return true;
+    }
+    if (srcBtn && document.contains(srcBtn) && replyExpandMatch(srcBtn.textContent)) return false;
     return false;
   }
 
@@ -3312,9 +3404,24 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
   }
 
   function syncReplyChipAfterToggle(chip) {
-    const src = findReplyToggleBtn(chip, chip.classList.contains("is-open")) || chip._zhDgSrcBtn;
+    if (!chip || !document.contains(chip)) return;
+    if (chip.dataset.zhDgReplyUi === "float" || chip._zhDgFloatEl) {
+      const still = isChipReplyFloatOpen(chip);
+      if (!still) bindReplyFloatToChip(chip);
+    } else if (chip.classList.contains("is-open") || chip.dataset.zhDgReplyUi === "inline") {
+      // 可能已切到浮窗钻取
+      bindReplyFloatToChip(chip);
+    }
+    const wantCollapseHint = chip.classList.contains("is-open") || !!chip._zhDgFloatEl;
+    const src = findReplyToggleBtn(chip, wantCollapseHint) || chip._zhDgSrcBtn;
     if (src && document.contains(src)) linkReplyChip(chip, src);
     paintReplyChip(chip, chip.dataset.count, isReplyExpanded(src, chip));
+  }
+
+  function syncOpenReplyChips() {
+    document.querySelectorAll(".zh-dg-reply-chip.is-open, .zh-dg-reply-chip[data-zh-dg-reply-ui]").forEach((chip) => {
+      syncReplyChipAfterToggle(chip);
+    });
   }
 
   function onReplyChipClick(ev) {
@@ -3323,12 +3430,12 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     ev.preventDefault();
     ev.stopPropagation();
     const block = commentBlockOf(chip);
-    let open = chip.classList.contains("is-open");
+    let open = chip.classList.contains("is-open") || isChipReplyFloatOpen(chip);
     let target = findReplyToggleBtn(chip, open);
     if (!target && block) {
       // SPA 刚换了按钮节点：先就地重扫再找一次，避免必须切页才能恢复
       compactReplyExpanders(block);
-      open = chip.classList.contains("is-open");
+      open = chip.classList.contains("is-open") || isChipReplyFloatOpen(chip);
       target = findReplyToggleBtn(chip, open);
     }
     if (!target) return;
@@ -3338,16 +3445,60 @@ html.zh-dg-hide-imgs.zh-dg-art .zh-dg-img-name{
     if (!clickNativeReplyToggle(target)) return;
     // 乐观翻转；原站异步切换后再按真实状态校正
     paintReplyChip(chip, chip.dataset.count, !open);
-    const sync = () => syncReplyChipAfterToggle(chip);
+    const sync = () => {
+      if (!open) {
+        // 展开后：识别浮窗钻取 vs 下方巢评
+        if (!bindReplyFloatToChip(chip)) {
+          const src = chip._zhDgSrcBtn;
+          const blockNow = commentBlockOf(chip);
+          const nest =
+            (src &&
+              src.nextElementSibling &&
+              /Nest|nest|Child|child|Reply/.test(src.nextElementSibling.className || "") &&
+              src.nextElementSibling.childElementCount > 0) ||
+            !!(blockNow && findCollapseControlInBlock(blockNow, chip)) ||
+            [...(blockNow?.children || [])].some(
+              (el) =>
+                /Nest|nest|ChildComment|child-comment|ReplyList|reply-list/i.test(el.className || "") &&
+                el.childElementCount > 0
+            );
+          if (nest) chip.dataset.zhDgReplyUi = "inline";
+        }
+      } else {
+        // 收起意图：若浮层还在，再试点一次收起控件；否则清浮层标记
+        if (isChipReplyFloatOpen(chip)) {
+          const again = findReplyToggleBtn(chip, true);
+          if (again && again !== target) clickNativeReplyToggle(again);
+        } else {
+          clearReplyFloatOnChip(chip);
+        }
+        // 下方展开：若仍开着，补点 Nest 内「收起」
+        const blockNow = commentBlockOf(chip);
+        if (blockNow && isReplyExpanded(chip._zhDgSrcBtn, chip)) {
+          const collapse = findCollapseControlInBlock(blockNow, chip);
+          if (collapse && collapse !== target) clickNativeReplyToggle(collapse);
+        }
+      }
+      syncReplyChipAfterToggle(chip);
+    };
     setTimeout(sync, 80);
     setTimeout(sync, 280);
     setTimeout(sync, 700);
     setTimeout(sync, 1400);
   }
 
+  function onDocClickSyncReplyChips(ev) {
+    if (ev.target?.closest?.(".zh-dg-reply-chip")) return;
+    // 原站先处理空白处关浮层，再校正三角方向
+    setTimeout(syncOpenReplyChips, 0);
+    setTimeout(syncOpenReplyChips, 160);
+    setTimeout(syncOpenReplyChips, 480);
+  }
+
   if (!window.__zhDgReplyChipClickBound) {
     window.__zhDgReplyChipClickBound = true;
     document.addEventListener("click", onReplyChipClick, true);
+    document.addEventListener("click", onDocClickSyncReplyChips, false);
   }
 
   function compactOneReplyBtn(btn) {
